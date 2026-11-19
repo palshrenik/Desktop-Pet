@@ -96,10 +96,10 @@ class SettingsDialog(QDialog):
 
         # Pet Scale / Size Slider
         h_scale = QHBoxLayout()
-        self.lbl_scale = QLabel("Size: 32% (Tiny)")
+        self.lbl_scale = QLabel("Size: 46% (Small)")
         self.slider_scale = QSlider(Qt.Horizontal)
         self.slider_scale.setRange(20, 120)  # 20% (micro: 28x20px) to 120% (large)
-        self.slider_scale.setValue(32)
+        self.slider_scale.setValue(46)
         self.slider_scale.valueChanged.connect(self._update_scale_label)
         h_scale.addWidget(self.lbl_scale)
         h_scale.addWidget(self.slider_scale)
@@ -180,14 +180,10 @@ class SettingsDialog(QDialog):
         self.slider_speed.setValue(int(speed * 10))
         self.lbl_speed.setText(f"Speed: {speed:.1f}")
 
-        scale = float(self.settings.get("pet_scale", 0.32))
+        scale = float(self.settings.get("pet_scale", 0.46))
         scale_pct = int(scale * 100)
         self.slider_scale.setValue(scale_pct)
         self._update_scale_label(scale_pct)
-
-    def _update_scale_label(self, v: int) -> None:
-        tag = "Micro" if v < 30 else "Tiny" if v < 45 else "Small" if v < 65 else "Medium" if v < 85 else "Large"
-        self.lbl_scale.setText(f"Size: {v}% ({tag})")
 
         self.chk_snow.setChecked(bool(self.settings.get("snow_enabled", False)))
         snow_int = int(self.settings.get("snow_intensity", 100))
@@ -196,6 +192,10 @@ class SettingsDialog(QDialog):
 
         self.chk_always_on_top.setChecked(bool(self.settings.get("always_on_top", True)))
         self.chk_sound.setChecked(bool(self.settings.get("sound_enabled", True)))
+
+    def _update_scale_label(self, v: int) -> None:
+        tag = "Micro" if v < 30 else "Tiny" if v < 45 else "Small" if v < 65 else "Medium" if v < 85 else "Large"
+        self.lbl_scale.setText(f"Size: {v}% ({tag})")
 
         # Windows Startup check
         if WindowsIntegration.is_windows():
