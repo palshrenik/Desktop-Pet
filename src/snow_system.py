@@ -1,6 +1,7 @@
-"""Snowfall Particle System & Interactive Snow Accumulation for Desktop Pet.
-Renders falling snow that accumulates along the taskbar/floor into snow drifts,
-which the miniature bulldozer physically plows and clears as it roams!
+"""Snowfall Particle System & Interactive Snow Plowing for Desktop Pet.
+Features delicate ice crystal particles, slow realistic ground accumulation,
+and a miniature bulldozer that physically cleans the ground and pushes the snow
+ahead of its blade across the screen from edge to edge!
 Completely click-through so it never interferes with desktop interactions.
 """
 
@@ -16,7 +17,6 @@ from PySide6.QtGui import (
     QColor,
     QLinearGradient,
     QPainter,
-    QPainterPath,
     QPaintEvent,
     QPen,
     QPolygonF,
@@ -27,7 +27,7 @@ from .windows_integration import WindowsIntegration
 
 
 class Snowflake:
-    """Represents an individual falling snowflake particle."""
+    """Represents an individual small falling ice/snow crystal particle."""
 
     __slots__ = ("x", "y", "radius", "speed_y", "drift_speed", "sway_offset", "alpha")
 
@@ -37,17 +37,18 @@ class Snowflake:
     def reset(self, screen_w: int, screen_h: int, spawn_at_top: bool = False) -> None:
         self.x = random.uniform(0, max(100, screen_w))
         self.y = random.uniform(-40, -5) if spawn_at_top else random.uniform(0, max(100, screen_h))
-        self.radius = random.uniform(2.0, 4.5)
-        self.speed_y = random.uniform(35.0, 105.0)  # pixels per second
-        self.drift_speed = random.uniform(0.8, 2.2)
+        # Small, delicate ice particles
+        self.radius = random.uniform(1.0, 2.2)
+        self.speed_y = random.uniform(32.0, 88.0)  # pixels per second
+        self.drift_speed = random.uniform(0.9, 2.4)
         self.sway_offset = random.uniform(0, math.pi * 2)
-        self.alpha = int(random.uniform(180, 255))
+        self.alpha = int(random.uniform(160, 240))
 
     def update(self, dt: float, screen_w: int, screen_h: int, time_sec: float) -> None:
         # Fall downward
         self.y += self.speed_y * dt
         # Gentle horizontal sinusoidal sway
-        self.x += math.sin(time_sec * self.drift_speed + self.sway_offset) * (self.speed_y * 0.3 * dt)
+        self.x += math.sin(time_sec * self.drift_speed + self.sway_offset) * (self.speed_y * 0.28 * dt)
 
         if self.x < -10:
             self.x = screen_w + 5
@@ -56,45 +57,44 @@ class Snowflake:
 
 
 class SnowSprayParticle:
-    """Plowed snow spray particle tossed by the bulldozer blade."""
+    """Fine snow spray particle tossed forward by the bulldozer blade."""
 
     __slots__ = ("x", "y", "vx", "vy", "radius", "alpha", "life", "max_life")
 
     def __init__(self, x: float, y: float, facing_right: bool) -> None:
         self.x = x
         self.y = y
-        # Velocity tossing forward and slightly up
-        forward_vx = random.uniform(25.0, 75.0)
+        # Velocity tossing forward in direction of movement
+        forward_vx = random.uniform(30.0, 70.0)
         self.vx = forward_vx if facing_right else -forward_vx
-        self.vy = random.uniform(-65.0, -25.0)
-        self.radius = random.uniform(1.5, 3.2)
-        self.max_life = random.uniform(0.25, 0.45)
+        self.vy = random.uniform(-45.0, -18.0)
+        self.radius = random.uniform(0.8, 1.8)
+        self.max_life = random.uniform(0.2, 0.4)
         self.life = self.max_life
-        self.alpha = 240
+        self.alpha = 220
 
     def update(self, dt: float) -> bool:
         """Update physics; returns False if particle has expired."""
         self.life -= dt
         if self.life <= 0:
             return False
-        # Gravity
-        self.vy += 220.0 * dt
+        self.vy += 180.0 * dt
         self.x += self.vx * dt
         self.y += self.vy * dt
         progress = self.life / self.max_life
-        self.alpha = int(240 * progress)
+        self.alpha = int(220 * progress)
         return True
 
 
 class SnowOverlayWindow(QWidget):
     """
-    Transparent, full-screen overlay for rendering falling snow and accumulated snow banks.
-    The snow gathers on the taskbar/floor and is physically cleared by the bulldozer!
+    Transparent full-screen overlay rendering falling ice particles and accumulating snow.
+    The snow gathers slowly on the ground and is physically pushed forward by the bulldozer.
     Configured with Qt.WindowTransparentForInput and Windows API WS_EX_TRANSPARENT.
     """
 
-    COL_STEP = 2  # Pixel width per snowbank column
-    MAX_DEPTH = 18.0  # Max accumulated snow height in pixels
+    COL_STEP = 2      # Pixel width per snowbank column
+    MAX_DEPTH = 16.0  # Max accumulated snow height in pixels
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -115,11 +115,11 @@ class SnowOverlayWindow(QWidget):
         self._spray_particles: List[SnowSprayParticle] = []
         self._snow_bank: List[float] = []
         self._num_cols: int = 0
-        self._intensity: int = 140
+        self._intensity: int = 150
         self._is_active: bool = False
         self._elapsed_time: float = 0.0
 
-        # Update timer at 35 FPS
+        # Update timer at ~35 FPS
         self._timer_interval_ms = 28
         self._timer = QTimer(self)
         self._timer.setInterval(self._timer_interval_ms)
@@ -154,12 +154,11 @@ class SnowOverlayWindow(QWidget):
         self._init_snow_bank()
 
     def _init_snow_bank(self) -> None:
-        """Initialize columns for ground snow depth accumulation."""
+        """Initialize columns for ground snow depth (starts clean/empty)."""
         w = max(100, self.width())
         self._num_cols = (w + self.COL_STEP - 1) // self.COL_STEP
-        # Preserve existing accumulation if resizing, otherwise start with a gentle thin layer
-        if len(self._snow_bank) != self._num_cols:
-            self._snow_bank = [random.uniform(2.0, 5.0) for _ in range(self._num_cols)]
+        # Starts with zero snow so snow gathers slowly as flakes fall!
+        self._snow_bank = [0.0] * self._num_cols
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -213,57 +212,83 @@ class SnowOverlayWindow(QWidget):
         facing_right: bool
     ) -> None:
         """
-        Called when the bulldozer moves! Clears the snow bank along the pet's path
-        and pushes snow ahead of the blade into small piles with spray puffs.
+        Cleans the ground along the bulldozer path and physically shoves
+        the snow forward in the direction the bulldozer is moving!
         """
         if not self._is_active or not self._snow_bank:
             return
 
         ground_y = self._get_ground_y()
         # Only plow when pet is rolling along the floor/taskbar
-        if abs((pet_y + pet_h) - ground_y) > 18:
+        if abs((pet_y + pet_h) - ground_y) > 20:
             return
 
-        col_start = max(0, pet_x // self.COL_STEP)
-        col_end = min(self._num_cols - 1, (pet_x + pet_w) // self.COL_STEP)
+        num_cols = self._num_cols
+        col_step = self.COL_STEP
 
-        cleared_any = False
-        blade_x = float(pet_x + pet_w if facing_right else pet_x)
+        if facing_right:
+            blade_x = pet_x + pet_w
+            col_blade = min(num_cols - 1, max(0, blade_x // col_step))
+            col_tail = max(0, pet_x // col_step)
 
-        for col in range(col_start, col_end + 1):
-            if self._snow_bank[col] > 0.4:
-                cleared_val = self._snow_bank[col]
-                self._snow_bank[col] = 0.0  # Clear ground track for treads!
-                cleared_any = True
+            # 1. Clean the ground under the bulldozer (leaves a completely clean track)
+            gathered_snow = 0.0
+            for col in range(col_tail, col_blade + 1):
+                if self._snow_bank[col] > 0.0:
+                    gathered_snow += self._snow_bank[col]
+                    self._snow_bank[col] = 0.0  # Cleaned!
 
-                # Push snow forward in front of the scoop blade into a snow mound!
-                if facing_right and col_end + 2 < self._num_cols:
-                    self._snow_bank[col_end + 1] = min(
-                        self.MAX_DEPTH + 4,
-                        self._snow_bank[col_end + 1] + cleared_val * 0.25
-                    )
-                    self._snow_bank[col_end + 2] = min(
-                        self.MAX_DEPTH + 2,
-                        self._snow_bank[col_end + 2] + cleared_val * 0.12
-                    )
-                elif not facing_right and col_start - 2 >= 0:
-                    self._snow_bank[col_start - 1] = min(
-                        self.MAX_DEPTH + 4,
-                        self._snow_bank[col_start - 1] + cleared_val * 0.25
-                    )
-                    self._snow_bank[col_start - 2] = min(
-                        self.MAX_DEPTH + 2,
-                        self._snow_bank[col_start - 2] + cleared_val * 0.12
+            # 2. Push gathered snow ahead of the blade toward the right side
+            if gathered_snow > 0.0:
+                push_span = 6
+                for offset in range(1, push_span + 1):
+                    target_c = col_blade + offset
+                    if target_c < num_cols:
+                        weight = (push_span - offset + 1) / float(push_span * (push_span + 1) // 2)
+                        self._snow_bank[target_c] = min(
+                            self.MAX_DEPTH + 8.0,
+                            self._snow_bank[target_c] + gathered_snow * weight
+                        )
+
+                # Tiny snow spray tossed forward
+                if len(self._spray_particles) < 25 and random.random() < 0.4:
+                    self._spray_particles.append(
+                        SnowSprayParticle(float(blade_x), float(ground_y - 3), facing_right=True)
                     )
 
-        # Spawn joyful snow spray particles flying off the bulldozer blade
-        if cleared_any and len(self._spray_particles) < 25 and random.random() < 0.45:
-            self._spray_particles.append(
-                SnowSprayParticle(blade_x, float(ground_y - 4), facing_right)
-            )
+        else:
+            # Moving left: blade is on the left
+            blade_x = pet_x
+            col_blade = max(0, min(num_cols - 1, blade_x // col_step))
+            col_tail = min(num_cols - 1, (pet_x + pet_w) // col_step)
+
+            # 1. Clean the ground under the bulldozer
+            gathered_snow = 0.0
+            for col in range(col_blade, col_tail + 1):
+                if self._snow_bank[col] > 0.0:
+                    gathered_snow += self._snow_bank[col]
+                    self._snow_bank[col] = 0.0  # Cleaned!
+
+            # 2. Push gathered snow ahead of the blade toward the left side
+            if gathered_snow > 0.0:
+                push_span = 6
+                for offset in range(1, push_span + 1):
+                    target_c = col_blade - offset
+                    if target_c >= 0:
+                        weight = (push_span - offset + 1) / float(push_span * (push_span + 1) // 2)
+                        self._snow_bank[target_c] = min(
+                            self.MAX_DEPTH + 8.0,
+                            self._snow_bank[target_c] + gathered_snow * weight
+                        )
+
+                # Tiny snow spray tossed forward
+                if len(self._spray_particles) < 25 and random.random() < 0.4:
+                    self._spray_particles.append(
+                        SnowSprayParticle(float(blade_x), float(ground_y - 3), facing_right=False)
+                    )
 
     def _on_tick(self) -> None:
-        """Update particle physics and snowfall accumulation."""
+        """Update particle physics and slow ground accumulation."""
         if not self._is_active:
             return
 
@@ -273,7 +298,7 @@ class SnowOverlayWindow(QWidget):
         h = self.height()
         ground_y = self._get_ground_y()
 
-        # 1. Update falling snowflakes & check accumulation landing
+        # 1. Update falling ice particles & slow accumulation
         for flake in self._particles:
             flake.update(dt, w, h, self._elapsed_time)
 
@@ -282,18 +307,18 @@ class SnowOverlayWindow(QWidget):
                 current_depth = self._snow_bank[col]
                 surface_y = ground_y - current_depth
 
-                # Snowflake lands on snowbank!
+                # Snowflake lands on snow surface
                 if flake.y >= surface_y:
-                    # Accumulate snow height
+                    # Slow, gentle accumulation: +0.06 per landing flake
                     if current_depth < self.MAX_DEPTH:
-                        self._snow_bank[col] = min(self.MAX_DEPTH, current_depth + 0.35)
+                        self._snow_bank[col] = min(self.MAX_DEPTH, current_depth + 0.06)
                         # Natural soft powder diffusion to adjacent columns
-                        if col > 0 and self._snow_bank[col] - self._snow_bank[col - 1] > 1.8:
-                            diff = (self._snow_bank[col] - self._snow_bank[col - 1]) * 0.2
+                        if col > 0 and self._snow_bank[col] - self._snow_bank[col - 1] > 1.2:
+                            diff = (self._snow_bank[col] - self._snow_bank[col - 1]) * 0.15
                             self._snow_bank[col] -= diff
                             self._snow_bank[col - 1] += diff
-                        if col < self._num_cols - 1 and self._snow_bank[col] - self._snow_bank[col + 1] > 1.8:
-                            diff = (self._snow_bank[col] - self._snow_bank[col + 1]) * 0.2
+                        if col < self._num_cols - 1 and self._snow_bank[col] - self._snow_bank[col + 1] > 1.2:
+                            diff = (self._snow_bank[col] - self._snow_bank[col + 1]) * 0.15
                             self._snow_bank[col] -= diff
                             self._snow_bank[col + 1] += diff
 
@@ -312,7 +337,7 @@ class SnowOverlayWindow(QWidget):
         self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        """Render falling snowflakes, snow spray, and accumulated plowed snow bank."""
+        """Render small ice particles, snow spray, and accumulated plowed snow bank."""
         if not self._is_active:
             return
 
@@ -333,20 +358,20 @@ class SnowOverlayWindow(QWidget):
 
             poly.append(QPointF(float(self.width()), ground_y + 2))
 
-            # Snow drift soft gradient fill
+            # Snow drift gradient fill
             gradient = QLinearGradient(0, ground_y - self.MAX_DEPTH - 4, 0, ground_y + 2)
-            gradient.setColorAt(0.0, QColor(255, 255, 255, 250))  # Bright pure snow top
-            gradient.setColorAt(0.6, QColor(240, 246, 252, 235))  # Soft winter white
-            gradient.setColorAt(1.0, QColor(215, 230, 245, 220))  # Soft blue shadow
+            gradient.setColorAt(0.0, QColor(255, 255, 255, 245))  # Bright pure snow top
+            gradient.setColorAt(0.6, QColor(242, 247, 253, 230))  # Soft winter white
+            gradient.setColorAt(1.0, QColor(215, 230, 245, 210))  # Soft blue shadow
 
-            painter.setPen(QPen(QColor(255, 255, 255, 255), 1.2))
+            painter.setPen(QPen(QColor(255, 255, 255, 240), 1.0))
             painter.setBrush(QBrush(gradient))
             painter.drawPolygon(poly)
 
-        # 2. Draw Falling Snowflakes
+        # 2. Draw Falling Ice Particles (small, delicate crystals)
         painter.setPen(Qt.NoPen)
         for flake in self._particles:
-            color = QColor(255, 255, 255, flake.alpha)
+            color = QColor(245, 250, 255, flake.alpha)
             painter.setBrush(QBrush(color))
             painter.drawEllipse(
                 QPointF(flake.x, flake.y),
@@ -354,7 +379,7 @@ class SnowOverlayWindow(QWidget):
                 flake.radius
             )
 
-        # 3. Draw Plowed Snow Spray Particles from the bulldozer
+        # 3. Draw Plowed Snow Spray Particles
         for spray in self._spray_particles:
             color = QColor(255, 255, 255, spray.alpha)
             painter.setBrush(QBrush(color))

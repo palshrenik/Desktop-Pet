@@ -185,64 +185,65 @@ class MovementController(QObject):
         self._action_timer = delay_sec
 
     def _pick_new_action(self) -> None:
-        """Autonomous roaming behavior decision tree."""
+        """Autonomous roaming behavior: plows continuously from one end of the screen to the other."""
         if not self._roaming_enabled or self._is_dragging or self._is_falling:
             return
 
         wx, wy, ww, wh = self._work_area
-        min_x = wx + 10
-        max_x = wx + ww - self.pet_width - 10
+        min_x = float(wx + 2)
+        max_x = float(wx + ww - self.pet_width - 2)
 
-        # Choose action: walk or pause
-        action_choice = random.random()
-
-        if action_choice < 0.65:
-            # WALK TO A NEW TARGET
-            # Pick a target point
-            target_x = random.uniform(min_x, max_x)
-            self._target_x = target_x
-
-            # Determine direction
-            new_facing_right = (self._target_x > self._x)
-            if new_facing_right != self._facing_right:
-                self._facing_right = new_facing_right
-                self.facing_changed.emit(self._facing_right)
-
-            # In screen mode, also pick target y
-            if self._roam_mode == RoamMode.SCREEN:
-                min_y = wy + 40
-                max_y = self.floor_y
-                self._target_y = random.uniform(min_y, max_y)
+        if self._roam_mode == RoamMode.FLOOR:
+            # Full end-to-end snow plowing sweep
+            if self._x >= max_x - 15:
+                self._facing_right = False
+                self._target_x = min_x
+            elif self._x <= min_x + 15:
+                self._facing_right = True
+                self._target_x = max_x
             else:
-                self._target_y = float(self.floor_y)
+                # Continue toward current target end
+                self._target_x = max_x if self._facing_right else min_x
 
-            # Speed with slight natural variation
-            speed_variation = self._base_speed * random.uniform(0.8, 1.25)
-            dx = self._target_x - self._x
-            dist = abs(dx)
+            self.facing_changed.emit(self._facing_right)
+            self._target_y = float(self.floor_y)
+            self._y = float(self.floor_y)
 
-            if dist > 1:
-                self._vx = speed_variation if self._facing_right else -speed_variation
-            else:
-                self._vx = 0.0
-
-            if self._roam_mode == RoamMode.SCREEN:
-                dy = self._target_y - self._y
-                self._vy = (dy / max(1.0, dist)) * abs(self._vx) if dist > 0 else 0.0
-            else:
-                self._vy = 0.0
+            # Smooth plowing speed
+            speed = self._base_speed * random.uniform(0.95, 1.15)
+            self._vx = speed if self._facing_right else -speed
+            self._vy = 0.0
 
             self.state_requested.emit("walk")
-            # Action timeout in case target is reached or blocked
+            dist = abs(self._target_x - self._x)
             self._action_timer = (dist / max(0.1, abs(self._vx))) * (self._tick_interval_ms / 1000.0) + 1.0
 
         else:
-            # PAUSE AND IDLE
-            self._vx = 0.0
-            self._vy = 0.0
-            self.state_requested.emit("idle")
-            # Pause for 2 to 5 seconds
-            pause_time = random.uniform(2.0, 5.0)
+            # Screen roaming mode
+            action_choice = random.random()
+            if action_choice < 0.7:
+                target_x = random.uniform(min_x, max_x)
+                self._target_x = target_x
+                new_facing_right = (self._target_x > self._x)
+                if new_facing_right != self._facing_right:
+                    self._facing_right = new_facing_right
+                    self.facing_changed.emit(self._facing_right)
+                min_y = wy + 40
+                max_y = self.floor_y
+                self._target_y = random.uniform(min_y, max_y)
+                speed_variation = self._base_speed * random.uniform(0.8, 1.25)
+                dx = self._target_x - self._x
+                dist = abs(dx)
+                self._vx = speed_variation if self._facing_right else -speed_variation
+                dy = self._target_y - self._y
+                self._vy = (dy / max(1.0, dist)) * abs(self._vx) if dist > 0 else 0.0
+                self.state_requested.emit("walk")
+                self._action_timer = (dist / max(0.1, abs(self._vx))) * (self._tick_interval_ms / 1000.0) + 1.0
+            else:
+                self._vx = 0.0
+                self._vy = 0.0
+                self.state_requested.emit("idle")
+                self._action_timer = random.uniform(1.5, 3.5)
             self._action_timer = pause_time
 
     def _physics_step(self) -> None:
@@ -301,24 +302,30 @@ class MovementController(QObject):
             # Edge boundaries check
             if self._x <= min_x:
                 self._x = min_x
-                self._vx = abs(self._vx)
+                self._vx = 0.0
                 self._facing_right = True
                 self.facing_changed.emit(True)
-                self._schedule_next_action(random.uniform(1.0, 3.0))
+                self.state_requested.emit("idle")
+                self._schedule_next_action(random.uniform(0.8, 1.4))
 
             elif self._x >= max_x:
                 self._x = max_x
-                self._vx = -abs(self._vx)
+                self._vx = 0.0
                 self._facing_right = False
                 self.facing_changed.emit(False)
-                self._schedule_next_action(random.uniform(1.0, 3.0))
+                self.state_requested.emit("idle")
+                self._schedule_next_action(random.uniform(0.8, 1.4))
 
             # Target arrival check
-            if abs(self._x - self._target_x) < abs(self._vx) * 1.5:
+            elif abs(self._x - self._target_x) < abs(self._vx) * 1.5:
+                self._x = self._target_x
                 self._vx = 0.0
                 self._vy = 0.0
+                if self._roam_mode == RoamMode.FLOOR:
+                    self._facing_right = not self._facing_right
+                    self.facing_changed.emit(self._facing_right)
                 self.state_requested.emit("idle")
-                self._schedule_next_action(random.uniform(2.0, 5.0))
+                self._schedule_next_action(random.uniform(0.8, 1.4))
 
             self.position_changed.emit(self.x, self.y)
 
