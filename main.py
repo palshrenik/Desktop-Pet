@@ -21,6 +21,16 @@ from src.app import DesktopPetApp
 
 def main() -> int:
     """Initialize and run the Desktop Pet application."""
+    # Ensure Windows thread is attached to the interactive user desktop ("Default")
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            h_desk = ctypes.windll.user32.OpenDesktopW("Default", 0, False, 0x01FF)
+            if h_desk:
+                ctypes.windll.user32.SetThreadDesktop(h_desk)
+        except Exception as e:
+            print(f"[DesktopPet] Desktop switch notice: {e}")
+
     # Enable crisp font and pixmap rendering on high-DPI displays
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough

@@ -36,8 +36,8 @@ class MovementController(QObject):
         self.pet_height = pet_height
         self._work_area = work_area
 
-        # Coordinates & physics
-        self._x: float = 200.0
+        # Coordinates & physics: center horizontally above the taskbar
+        self._x: float = float(work_area[0] + max(0, (work_area[2] - pet_width) // 2))
         self._y: float = float(self.floor_y)
         self._vx: float = 0.0
         self._vy: float = 0.0

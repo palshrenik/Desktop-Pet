@@ -44,8 +44,18 @@ class WindowsIntegration:
     def get_desktop_work_area(cls) -> Tuple[int, int, int, int]:
         """
         Get the primary desktop work area rectangle (excluding the Windows taskbar).
-        Returns: (left, top, width, height)
+        Returns: (left, top, width, height) in Qt logical coordinates.
         """
+        try:
+            from PySide6.QtGui import QGuiApplication
+            screen = QGuiApplication.primaryScreen()
+            if screen is not None:
+                geom = screen.availableGeometry()
+                if geom.isValid() and geom.width() > 0 and geom.height() > 0:
+                    return (geom.x(), geom.y(), geom.width(), geom.height())
+        except Exception:
+            pass
+
         if not cls.is_windows():
             return (0, 0, 1920, 1080)
 
@@ -78,10 +88,17 @@ class WindowsIntegration:
 
         try:
             user32 = ctypes.windll.user32
-            ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-            # Add WS_EX_TOOLWINDOW and remove WS_EX_APPWINDOW
-            new_style = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
-            user32.SetWindowLongW(hwnd, GWL_EXSTYLE, new_style)
+            set_long = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+            get_long = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
+            set_long.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+            set_long.restype = ctypes.c_ssize_t
+            get_long.argtypes = [wintypes.HWND, ctypes.c_int]
+            get_long.restype = ctypes.c_ssize_t
+
+            ex_style = get_long(hwnd, GWL_EXSTYLE)
+            if ex_style != 0:
+                new_style = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+                set_long(hwnd, GWL_EXSTYLE, new_style)
         except Exception as e:
             print(f"[WindowsIntegration] Error setting pet window style: {e}")
 

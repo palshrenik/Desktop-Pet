@@ -103,13 +103,16 @@ class PetWindow(QWidget):
         saved_y = self.settings.get("pet_y", -1)
 
         wx, wy, ww, wh = work_area
-        if saved_x >= 0 and saved_y >= 0:
-            init_x = min(wx + ww - size.width(), max(wx, saved_x))
-            init_y = min(wy + wh - size.height(), max(wy, saved_y))
+        max_x = wx + ww - size.width()
+        max_y = wy + wh - size.height()
+
+        if saved_x >= wx and saved_y >= wy and saved_x <= max_x and saved_y <= max_y:
+            init_x = saved_x
+            init_y = saved_y
         else:
-            # Center horizontally along the taskbar / floor
+            # Default: center horizontally directly resting above the taskbar
             init_x = wx + (ww - size.width()) // 2
-            init_y = wy + wh - size.height()
+            init_y = max_y
 
         self.move(init_x, init_y)
         self.movement.set_position(init_x, init_y)
