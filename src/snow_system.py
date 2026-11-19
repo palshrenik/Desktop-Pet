@@ -235,19 +235,19 @@ class WindowLedge:
         col = max(0, min(self.num_cols - 1, int(rel_x // self.COL_STEP)))
         return self.y - self.depths[col]
 
-    def add_snow(self, x: float, amount: float = 0.22) -> None:
+    def add_snow(self, x: float, amount: float = 0.35) -> None:
         """Deposit snow when a falling snowflake hits the window top ledge."""
         if x < self.x1 or x > self.x2 or not self.depths:
             return
         rel_x = x - self.x1
         col = max(0, min(self.num_cols - 1, int(rel_x // self.COL_STEP)))
-        max_h = 6.8
+        max_h = 11.0  # Increased to 11.0px for richer, soft snow capping on window top
 
         # Distribute snow smoothly across adjacent columns (organic footprint)
         for dc, w_ratio in ((-1, 0.25), (0, 0.50), (1, 0.25)):
             tc = col + dc
             if 0 <= tc < self.num_cols:
-                tc_taper = min(1.0, min(tc, self.num_cols - 1 - tc) / 4.0)
+                tc_taper = min(1.0, min(tc, self.num_cols - 1 - tc) / 5.0)
                 tc_max = max_h * tc_taper
                 if self.depths[tc] < tc_max:
                     self.depths[tc] = min(tc_max, self.depths[tc] + amount * w_ratio)
@@ -292,9 +292,9 @@ class WindowLedge:
             return
 
         # Rich white-blue snow gradient
-        grad = QLinearGradient(self.x1, self.y - 7.0, self.x1, self.y + 1.0)
+        grad = QLinearGradient(self.x1, self.y - 12.0, self.x1, self.y + 1.0)
         grad.setColorAt(0.0, QColor(255, 255, 255, 255))
-        grad.setColorAt(0.5, QColor(246, 251, 255, 245))
+        grad.setColorAt(0.45, QColor(246, 251, 255, 245))
         grad.setColorAt(1.0, QColor(220, 238, 252, 220))
 
         painter.setPen(QPen(QColor(255, 255, 255, 240), 1.0))
@@ -352,7 +352,7 @@ class SnowOverlayWindow(QWidget):
     """
 
     COL_STEP = 2      # Pixel width per ground snowbank column
-    MAX_DEPTH = 4.5   # Thin, realistic ground snow depth in pixels (delicate winter dusting)
+    MAX_DEPTH = 8.5   # Rich, natural ground snow depth in pixels (visible accumulation above taskbar)
 
     def __init__(
         self,
@@ -430,12 +430,12 @@ class SnowOverlayWindow(QWidget):
         self._init_snow_bank()
 
     def _init_snow_bank(self) -> None:
-        """Initialize columns for ground snow depth with a thin, natural layer."""
+        """Initialize columns for ground snow depth with a natural, medium winter layer."""
         w = max(100, self.width())
         self._num_cols = (w + self.COL_STEP - 1) // self.COL_STEP
-        # Thin, realistic, organic layer of snow (1.0 to 2.2 px deep)
+        # Natural, organic layer of snow (2.4 to 3.8 px base, building up to MAX_DEPTH)
         self._snow_bank = [
-            1.4 + 0.5 * math.sin(c * 0.04) + 0.3 * math.sin(c * 0.12 + 0.7)
+            2.8 + 0.7 * math.sin(c * 0.04) + 0.4 * math.sin(c * 0.12 + 0.7)
             for c in range(self._num_cols)
         ]
 
@@ -594,13 +594,13 @@ class SnowOverlayWindow(QWidget):
 
             gathered_snow = 0.0
             for c in range(col_tail, min(num_cols, col_blade + 1)):
-                if self._snow_bank[c] > 0.25:
-                    cleared = self._snow_bank[c] - 0.25
+                if self._snow_bank[c] > 0.35:
+                    cleared = self._snow_bank[c] - 0.35
                     gathered_snow += cleared
-                    self._snow_bank[c] = 0.25
+                    self._snow_bank[c] = 0.35
 
-            self._plowed_snow_volume = min(30.0, self._plowed_snow_volume + gathered_snow * 0.3)
-            peak_h = min(5.2, 2.4 + self._plowed_snow_volume * 0.08)
+            self._plowed_snow_volume = min(40.0, self._plowed_snow_volume + gathered_snow * 0.3)
+            peak_h = min(8.8, 2.8 + self._plowed_snow_volume * 0.10)
 
             mound_span_cols = int(18.0 / col_step)
             for c in range(col_blade, min(num_cols, col_blade + mound_span_cols)):
@@ -621,13 +621,13 @@ class SnowOverlayWindow(QWidget):
 
             gathered_snow = 0.0
             for c in range(max(0, col_blade), col_tail + 1):
-                if self._snow_bank[c] > 0.25:
-                    cleared = self._snow_bank[c] - 0.25
+                if self._snow_bank[c] > 0.35:
+                    cleared = self._snow_bank[c] - 0.35
                     gathered_snow += cleared
-                    self._snow_bank[c] = 0.25
+                    self._snow_bank[c] = 0.35
 
-            self._plowed_snow_volume = min(30.0, self._plowed_snow_volume + gathered_snow * 0.3)
-            peak_h = min(5.2, 2.4 + self._plowed_snow_volume * 0.08)
+            self._plowed_snow_volume = min(40.0, self._plowed_snow_volume + gathered_snow * 0.3)
+            peak_h = min(8.8, 2.8 + self._plowed_snow_volume * 0.10)
 
             mound_span_cols = int(18.0 / col_step)
             for c in range(max(0, col_blade - mound_span_cols), col_blade + 1):
@@ -676,8 +676,8 @@ class SnowOverlayWindow(QWidget):
                 if ledge.x1 <= flake.x <= ledge.x2:
                     surf_y = ledge.get_surface_y(flake.x)
                     # Flake hits the top ledge: lands and resets to top!
-                    if flake.y >= surf_y and flake.y <= ledge.y + 6.0:
-                        ledge.add_snow(flake.x, 0.22)
+                    if flake.y >= surf_y and flake.y <= ledge.y + 10.0:
+                        ledge.add_snow(flake.x, 0.35)
                         flake.reset(w, h, spawn_at_top=True)
                         landed_on_ledge = True
                         break
@@ -693,7 +693,7 @@ class SnowOverlayWindow(QWidget):
 
                 if flake.y >= surface_y:
                     if current_depth < self.MAX_DEPTH:
-                        for dc, weight in ((-2, 0.015), (-1, 0.04), (0, 0.09), (1, 0.04), (2, 0.015)):
+                        for dc, weight in ((-2, 0.025), (-1, 0.06), (0, 0.12), (1, 0.06), (2, 0.025)):
                             tc = col + dc
                             if 0 <= tc < self._num_cols:
                                 self._snow_bank[tc] = min(
@@ -713,7 +713,7 @@ class SnowOverlayWindow(QWidget):
                 # Landed on ground snowbank!
                 col = int(chunk.x) // self.COL_STEP
                 if 0 <= col < self._num_cols:
-                    self._snow_bank[col] = min(self.MAX_DEPTH, self._snow_bank[col] + 0.12)
+                    self._snow_bank[col] = min(self.MAX_DEPTH, self._snow_bank[col] + 0.18)
         self._falling_chunks = alive_chunks
 
         # 3. Continuous ground powder diffusion
@@ -756,7 +756,7 @@ class SnowOverlayWindow(QWidget):
         w = self.width()
         num_c = self._num_cols
 
-        # 1. Draw Thin, Realistic Snow Layer along the taskbar / floor
+        # 1. Draw Snow Layer along the floor strictly ABOVE the taskbar
         if self._snow_bank and num_c > 2:
             smooth_d = [0.0] * num_c
             smooth_d[0] = self._snow_bank[0]
@@ -764,14 +764,18 @@ class SnowOverlayWindow(QWidget):
             for c in range(1, num_c - 1):
                 smooth_d[c] = 0.25 * self._snow_bank[c - 1] + 0.50 * self._snow_bank[c] + 0.25 * self._snow_bank[c + 1]
 
-            # Crisp, organic thin snow layer
+            # Clip strictly to (0, 0, w, ground_y) so NO ground snow pixel can EVER draw onto or hide the taskbar!
+            painter.save()
+            painter.setClipRect(0.0, 0.0, float(w), float(ground_y))
+
+            # Crisp, organic ground snow layer resting on top edge of taskbar
             poly_main = QPolygonF()
-            poly_main.append(QPointF(0, ground_y + 1.5))
+            poly_main.append(QPointF(0, float(ground_y)))
             for c in range(num_c):
                 poly_main.append(QPointF(float(c * self.COL_STEP), float(ground_y - smooth_d[c])))
-            poly_main.append(QPointF(float(w), ground_y + 1.5))
+            poly_main.append(QPointF(float(w), float(ground_y)))
 
-            snow_grad = QLinearGradient(0, ground_y - self.MAX_DEPTH - 1, 0, ground_y + 2)
+            snow_grad = QLinearGradient(0, ground_y - self.MAX_DEPTH - 1, 0, ground_y)
             snow_grad.setColorAt(0.0, QColor(255, 255, 255, 245))
             snow_grad.setColorAt(0.4, QColor(245, 250, 255, 230))
             snow_grad.setColorAt(1.0, QColor(215, 235, 250, 180))
@@ -793,6 +797,7 @@ class SnowOverlayWindow(QWidget):
                         painter.drawLine(int(gx - 1), int(gy), int(gx + 1), int(gy))
                         painter.drawLine(int(gx), int(gy - 1), int(gx), int(gy + 1))
             painter.setPen(Qt.NoPen)
+            painter.restore()
 
         # 2. Draw Snow on Top of Open Window Ledges (Strictly clamped to window frame)
         for ledge in self._window_ledges.values():
@@ -800,6 +805,8 @@ class SnowOverlayWindow(QWidget):
 
         # 3. Draw Falling Snow Chunks (shed from resized/closed windows)
         for chunk in self._falling_chunks:
+            if chunk.y >= ground_y:
+                continue
             color = QColor(255, 255, 255, chunk.alpha)
             painter.setBrush(QBrush(color))
             painter.drawEllipse(
@@ -810,6 +817,8 @@ class SnowOverlayWindow(QWidget):
 
         # 4. Draw Falling Ice Particles
         for flake in self._particles:
+            if flake.y >= ground_y:
+                continue
             color = QColor(245, 250, 255, flake.alpha)
             painter.setBrush(QBrush(color))
             painter.drawEllipse(
@@ -820,6 +829,8 @@ class SnowOverlayWindow(QWidget):
 
         # 5. Draw Plowed Snow Spray Particles
         for spray in self._spray_particles:
+            if spray.y >= ground_y:
+                continue
             color = QColor(255, 255, 255, spray.alpha)
             painter.setBrush(QBrush(color))
             painter.drawEllipse(

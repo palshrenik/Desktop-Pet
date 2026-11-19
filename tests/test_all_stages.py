@@ -174,6 +174,9 @@ class TestDesktopPetStages(unittest.TestCase):
         overlay.set_active(True)
         self.assertEqual(len(overlay._particles), 50)
         self.assertGreater(len(overlay._snow_bank), 0)
+        self.assertEqual(overlay.MAX_DEPTH, 8.5)
+        self.assertGreater(max(overlay._snow_bank), 2.0)
+        self.assertLessEqual(max(overlay._snow_bank), overlay.MAX_DEPTH)
 
         # Test plowing
         ground_y = overlay._get_ground_y()
