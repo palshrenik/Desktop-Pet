@@ -1,0 +1,212 @@
+"""Comprehensive automated test suite for Desktop Pet.
+Verifies Stages 1 through 8:
+- SettingsManager persistence
+- WindowsIntegration APIs
+- PetRenderer assets & fallback
+- MovementController physics & boundaries
+- AnimationController state machine
+- Snowfall particle system
+- InteractionHandler & Context Menu
+- SettingsDialog & SystemTray UI components
+"""
+
+import sys
+import unittest
+from pathlib import Path
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import QApplication
+
+# Ensure workspace root is in sys.path
+BASE_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BASE_DIR))
+
+# Create QApplication instance if not present
+app = QApplication.instance()
+if app is None:
+    app = QApplication(sys.argv)
+
+from src.settings_manager import SettingsManager, DEFAULT_SETTINGS
+from src.windows_integration import WindowsIntegration
+from src.pet_renderer import PetRenderer
+from src.animation_controller import AnimationController, AnimationState
+from src.movement_controller import MovementController, RoamMode
+from src.snow_system import Snowflake, SnowOverlayWindow
+from src.pet_window import PetWindow
+from src.settings_dialog import SettingsDialog
+from src.system_tray import SystemTray
+
+
+class TestDesktopPetStages(unittest.TestCase):
+    """Test suite covering all desktop pet subsystems."""
+
+    def setUp(self):
+        self.temp_config = BASE_DIR / "config" / "test_settings.json"
+        self.settings = SettingsManager(config_path=self.temp_config)
+
+    def tearDown(self):
+        if self.temp_config.exists():
+            try:
+                self.temp_config.unlink()
+            except Exception:
+                pass
+
+    # --- Stage 1 & 7: Settings Manager ---
+    def test_settings_manager_defaults_and_persistence(self):
+        # Verify defaults
+        self.assertTrue(self.settings.get("roaming_enabled"))
+        self.assertEqual(self.settings.get("roam_mode"), "floor")
+        self.assertEqual(self.settings.get("pet_scale"), 1.0)
+
+        # Update and save
+        self.settings.set("movement_speed", 4.2)
+        self.settings.set("snow_enabled", True)
+        self.assertEqual(self.settings.get("movement_speed"), 4.2)
+        self.assertTrue(self.settings.get("snow_enabled"))
+
+        # Reload from disk
+        new_manager = SettingsManager(config_path=self.temp_config)
+        self.assertEqual(new_manager.get("movement_speed"), 4.2)
+        self.assertTrue(new_manager.get("snow_enabled"))
+
+        # Reset to defaults
+        new_manager.reset_to_defaults()
+        self.assertEqual(new_manager.get("movement_speed"), DEFAULT_SETTINGS["movement_speed"])
+
+    # --- Stage 2: Pet Rendering ---
+    def test_pet_renderer_assets_and_fallback(self):
+        renderer = PetRenderer()
+
+        # Check frame counts for all states
+        for state in ("idle", "walk", "turn", "sleep", "drag", "interact"):
+            count = renderer.get_frame_count(state)
+            self.assertGreater(count, 0, f"Frame count for {state} should be > 0")
+
+            # Check right-facing pixmap
+            pm_right = renderer.get_pixmap(state, 0, facing_right=True, scale=1.0)
+            self.assertFalse(pm_right.isNull(), f"Pixmap right for {state} is null")
+            self.assertEqual(pm_right.width(), 140)
+            self.assertEqual(pm_right.height(), 100)
+
+            # Check left-facing pixmap
+            pm_left = renderer.get_pixmap(state, 0, facing_right=False, scale=1.0)
+            self.assertFalse(pm_left.isNull(), f"Pixmap left for {state} is null")
+
+            # Check scaled pixmap
+            pm_scaled = renderer.get_pixmap(state, 0, facing_right=True, scale=1.5)
+            self.assertEqual(pm_scaled.width(), int(140 * 1.5))
+            self.assertEqual(pm_scaled.height(), int(100 * 1.5))
+
+        # Check procedural fallback rendering works without errors
+        pm_fallback = renderer._render_procedural_fallback("idle", 0, True, 1.0)
+        self.assertFalse(pm_fallback.isNull())
+
+    # --- Stage 3: Movement Controller ---
+    def test_movement_controller_physics_and_bounds(self):
+        work_area = (0, 0, 1920, 1040)
+        mov = MovementController(pet_width=140, pet_height=100, work_area=work_area)
+
+        # Floor y should be 1040 - 100 = 940
+        self.assertEqual(mov.floor_y, 940)
+
+        # Set position
+        mov.set_position(500, 940)
+        self.assertEqual(mov.x, 500)
+        self.assertEqual(mov.y, 940)
+
+        # Test dragging
+        mov.start_dragging()
+        self.assertTrue(mov._is_dragging)
+        mov.update_drag_position(600, 400)
+        self.assertEqual(mov.x, 600)
+        self.assertEqual(mov.y, 400)
+
+        # Release in air -> should trigger falling
+        mov.end_dragging()
+        self.assertFalse(mov._is_dragging)
+        self.assertTrue(mov._is_falling)
+
+        # Simulate physics steps until landed on floor
+        for _ in range(120):  # ~2 seconds of physics
+            mov._physics_step()
+            if not mov._is_falling:
+                break
+
+        self.assertFalse(mov._is_falling)
+        self.assertEqual(mov.y, mov.floor_y)
+
+    # --- Stage 4: Animation Controller ---
+    def test_animation_controller_transitions(self):
+        anim = AnimationController()
+
+        self.assertEqual(anim.current_state, AnimationState.IDLE)
+        anim.set_state(AnimationState.WALK)
+        self.assertEqual(anim.current_state, AnimationState.WALK)
+
+        # Turn transition
+        anim.set_facing_right(False, trigger_turn=True)
+        self.assertEqual(anim.current_state, AnimationState.TURN)
+        self.assertFalse(anim.is_facing_right)
+
+        # Complete turn frames
+        for _ in range(5):
+            anim._on_tick()
+        # Should return to WALK
+        self.assertEqual(anim.current_state, AnimationState.WALK)
+
+        # Play interaction
+        anim.play_interaction()
+        self.assertEqual(anim.current_state, AnimationState.INTERACT)
+
+    # --- Stage 5: Snow Particle System ---
+    def test_snow_particle_system(self):
+        flake = Snowflake(screen_w=1920, screen_h=1080, spawn_at_top=True)
+        self.assertLess(flake.y, 0)
+        initial_y = flake.y
+
+        # Update flake
+        flake.update(dt=0.1, screen_w=1920, screen_h=1080, time_sec=1.0)
+        self.assertGreater(flake.y, initial_y)
+
+        # Overlay window test
+        overlay = SnowOverlayWindow()
+        overlay.set_intensity(50)
+        overlay.set_active(True)
+        self.assertEqual(len(overlay._particles), 50)
+        overlay._on_tick()
+        overlay.set_active(False)
+        self.assertEqual(len(overlay._particles), 0)
+
+    # --- Stage 6, 7 & 8: Pet Window, Context Menu & Tray ---
+    def test_pet_window_and_components(self):
+        pet_win = PetWindow(self.settings)
+        self.assertIsNotNone(pet_win.renderer)
+        self.assertIsNotNone(pet_win.movement)
+        self.assertIsNotNone(pet_win.animation)
+        self.assertIsNotNone(pet_win.interaction)
+
+        # Verify initial size matches 140x100
+        self.assertEqual(pet_win.width(), 140)
+        self.assertEqual(pet_win.height(), 100)
+
+        # Reset position
+        pet_win.reset_position()
+        self.assertGreater(pet_win.y(), 0)
+
+        # Settings Dialog
+        dialog = SettingsDialog(self.settings)
+        self.assertEqual(dialog.slider_speed.value(), 25)
+        self.assertEqual(dialog.slider_scale.value(), 100)
+
+        # System Tray
+        tray = SystemTray(self.settings)
+        self.assertIsNotNone(tray.menu)
+
+        # Windows integration metrics
+        work_area = WindowsIntegration.get_desktop_work_area()
+        self.assertEqual(len(work_area), 4)
+        self.assertGreater(work_area[2], 0)
+        self.assertGreater(work_area[3], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

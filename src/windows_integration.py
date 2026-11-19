@@ -1,0 +1,195 @@
+"""Windows API integration for Desktop Pet.
+Handles Windows-specific functionality using ctypes, winreg, and winsound.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+import os
+import sys
+import winreg
+from typing import Optional, Tuple
+
+
+# Windows API Constants
+GWL_EXSTYLE = -20
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_APPWINDOW = 0x00040000
+WS_EX_LAYERED = 0x00080000
+WS_EX_TRANSPARENT = 0x00000020  # Hit-testing passes through
+SPI_GETWORKAREA = 0x0030
+
+REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+APP_REG_NAME = "DesktopPet"
+
+
+class RECT(ctypes.Structure):
+    _fields_ = [
+        ("left", wintypes.LONG),
+        ("top", wintypes.LONG),
+        ("right", wintypes.LONG),
+        ("bottom", wintypes.LONG),
+    ]
+
+
+class WindowsIntegration:
+    """Provides platform-specific Windows features for Desktop Pet."""
+
+    @staticmethod
+    def is_windows() -> bool:
+        return sys.platform == "win32"
+
+    @classmethod
+    def get_desktop_work_area(cls) -> Tuple[int, int, int, int]:
+        """
+        Get the primary desktop work area rectangle (excluding the Windows taskbar).
+        Returns: (left, top, width, height)
+        """
+        if not cls.is_windows():
+            return (0, 0, 1920, 1080)
+
+        rect = RECT()
+        try:
+            user32 = ctypes.windll.user32
+            res = user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0)
+            if res:
+                return (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+        except Exception as e:
+            print(f"[WindowsIntegration] Error fetching work area: {e}")
+
+        # Fallback to full screen metrics
+        try:
+            user32 = ctypes.windll.user32
+            w = user32.GetSystemMetrics(0)
+            h = user32.GetSystemMetrics(1)
+            return (0, 0, w, h)
+        except Exception:
+            return (0, 0, 1920, 1080)
+
+    @classmethod
+    def configure_pet_window(cls, hwnd: int) -> None:
+        """
+        Configure window extended style so the pet acts as a tool window
+        (does not clutter Alt+Tab task switcher) while remaining interactive.
+        """
+        if not cls.is_windows() or not hwnd:
+            return
+
+        try:
+            user32 = ctypes.windll.user32
+            ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            # Add WS_EX_TOOLWINDOW and remove WS_EX_APPWINDOW
+            new_style = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+            user32.SetWindowLongW(hwnd, GWL_EXSTYLE, new_style)
+        except Exception as e:
+            print(f"[WindowsIntegration] Error setting pet window style: {e}")
+
+    @classmethod
+    def set_click_through(cls, hwnd: int, transparent: bool) -> None:
+        """
+        Make a window completely click-through (for snow overlay) or interactive.
+        """
+        if not cls.is_windows() or not hwnd:
+            return
+
+        try:
+            user32 = ctypes.windll.user32
+            ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            if transparent:
+                new_style = ex_style | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW
+            else:
+                new_style = (ex_style & ~WS_EX_TRANSPARENT) | WS_EX_TOOLWINDOW
+            user32.SetWindowLongW(hwnd, GWL_EXSTYLE, new_style)
+        except Exception as e:
+            print(f"[WindowsIntegration] Error setting click through: {e}")
+
+    @classmethod
+    def set_start_with_windows(cls, enable: bool, executable_path: Optional[str] = None) -> bool:
+        """
+        Enable or disable running application on Windows startup via HKCU Run registry key.
+        """
+        if not cls.is_windows():
+            return False
+
+        if executable_path is None:
+            # If running as bundled frozen exe, use sys.executable
+            # If running as script, use pythonw.exe + main.py
+            if getattr(sys, "frozen", False):
+                cmd = f'"{sys.executable}"'
+            else:
+                script_path = os.path.abspath(sys.argv[0])
+                python_dir = os.path.dirname(sys.executable)
+                pythonw = os.path.join(python_dir, "pythonw.exe")
+                if not os.path.exists(pythonw):
+                    pythonw = sys.executable
+                cmd = f'"{pythonw}" "{script_path}"'
+        else:
+            cmd = f'"{executable_path}"'
+
+        try:
+            key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                REG_RUN_KEY,
+                0,
+                winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE
+            )
+            if enable:
+                winreg.SetValueEx(key, APP_REG_NAME, 0, winreg.REG_SZ, cmd)
+            else:
+                try:
+                    winreg.DeleteValue(key, APP_REG_NAME)
+                except FileNotFoundError:
+                    pass  # Already not registered
+            winreg.CloseKey(key)
+            return True
+        except Exception as e:
+            print(f"[WindowsIntegration] Registry error: {e}")
+            return False
+
+    @classmethod
+    def is_start_with_windows_enabled(cls) -> bool:
+        """Check whether auto-start is registered in registry."""
+        if not cls.is_windows():
+            return False
+
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_RUN_KEY, 0, winreg.KEY_QUERY_VALUE)
+            val, _ = winreg.QueryValueEx(key, APP_REG_NAME)
+            winreg.CloseKey(key)
+            return bool(val)
+        except FileNotFoundError:
+            return False
+        except Exception:
+            return False
+
+    @classmethod
+    def play_sound_effect(cls, effect_type: str = "beep") -> None:
+        """
+        Play a short subtle sound effect using winsound.
+        Does not block the UI thread.
+        """
+        if not cls.is_windows():
+            return
+
+        try:
+            import winsound
+            if effect_type == "click":
+                # High-pitched mini beep
+                winsound.Beep(988, 50)
+            elif effect_type == "honk":
+                # Cute double honk
+                winsound.Beep(523, 70)
+                winsound.Beep(659, 90)
+            elif effect_type == "sleep":
+                # Gentle low pitch
+                winsound.Beep(330, 100)
+            elif effect_type == "wake":
+                # Ascending cheer
+                winsound.Beep(440, 60)
+                winsound.Beep(880, 80)
+            else:
+                winsound.MessageBeep(winsound.MB_ICONASTERISK)
+        except Exception:
+            # Sound can fail silently if audio device is busy or unavailable
+            pass

@@ -1,0 +1,13 @@
+{
+  "roaming_enabled": true,
+  "roam_mode": "floor",
+  "snow_enabled": false,
+  "snow_intensity": 120,
+  "movement_speed": 2.5,
+  "always_on_top": true,
+  "pet_scale": 1.0,
+  "start_with_windows": false,
+  "sound_enabled": true,
+  "idle_sleep_timeout_sec": 25,
+  "screen_confined": true
+}
