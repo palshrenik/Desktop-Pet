@@ -75,6 +75,17 @@ class DesktopPetApp(QObject):
         self.system_tray.reset_position_requested.connect(self.reset_position)
         self.system_tray.exit_requested.connect(self.exit_app)
 
+        # Wire pet movement to snowfall snow-plow interaction
+        self.pet_window.movement.position_changed.connect(self._on_pet_moved)
+
+    def _on_pet_moved(self, x: int, y: int) -> None:
+        """Forward pet position to snow overlay to physically plow accumulated snow."""
+        if self.snow_overlay.isVisible():
+            pet_w = self.pet_window.width()
+            pet_h = self.pet_window.height()
+            facing_right = self.pet_window.animation.is_facing_right
+            self.snow_overlay.plow_snow(x, y, pet_w, pet_h, facing_right)
+
     def _setup_screen_listeners(self) -> None:
         """Handle multi-monitor geometry changes or taskbar relocation."""
         primary_screen = QGuiApplication.primaryScreen()
