@@ -183,7 +183,7 @@ class TestDesktopPetStages(unittest.TestCase):
         overlay.plow_snow(pet_x=100, pet_y=ground_y - 32, pet_w=44, pet_h=32, facing_right=True)
 
         # Stage 5.1: WindowLedge physics & gradual accumulation
-        from src.snow_system import WindowLedge
+        from src.snow_system import CascadingSnow, WindowLedge
         ledge = WindowLedge(hwnd=12345, x1=200.0, x2=400.0, y=150.0)
         # 1. New ledge starts clean (0.0 depth everywhere)
         self.assertEqual(max(ledge.depths), 0.0)
@@ -207,11 +207,33 @@ class TestDesktopPetStages(unittest.TestCase):
         for _ in range(6):
             slow_ledge.add_snow(290.0, 0.22)
         slow_dropped = []
-        def on_slow_drop(x, y, d):
+        def on_slow_drop(x, y, d, *args, **kwargs):
             slow_dropped.append((x, y, d))
         for s in range(1, 20):
             slow_ledge.update_position(100.0, 300.0 - s * 1.0, 200.0, drop_callback=on_slow_drop)
         self.assertGreater(len(slow_dropped), 0)
+
+        # 5. Multi-tab cascading: upper tab drops snow onto lower tab
+        upper_tab = WindowLedge(hwnd=7001, x1=400.0, x2=800.0, y=200.0)
+        lower_tab = WindowLedge(hwnd=7002, x1=300.0, x2=700.0, y=400.0)
+        for _ in range(10):
+            upper_tab.add_snow(500.0, 0.35)
+        cascade_ball = CascadingSnow(
+            x=500.0, y=205.0, depth_or_radius=5.0, vx=0.0, vy=30.0, is_snowball=True, source_hwnd=7001
+        )
+        for _ in range(250):
+            if not cascade_ball.update(0.016, [upper_tab, lower_tab], ground_y=800.0):
+                break
+        self.assertGreater(max(lower_tab.depths), 0.0, "Cascade must deposit snow on lower tab!")
+
+        # 6. Snowman spawns on window ledge with enough snow and rolls snowball
+        snowman_tab = WindowLedge(hwnd=7003, x1=100.0, x2=500.0, y=250.0)
+        for i in range(120):
+            snowman_tab.add_snow(100.0 + i * 3.0, 2.5)
+        snowman_tab.update_snowmen(dt=0.016)
+        self.assertGreaterEqual(len(snowman_tab.snowmen), 1)
+        self.assertTrue(snowman_tab.snowmen[0].has_hat)
+        self.assertTrue(snowman_tab.snowmen[0].rolling_snowball)
 
         overlay._on_tick()
         overlay.set_active(False)
