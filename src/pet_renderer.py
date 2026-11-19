@@ -138,7 +138,8 @@ class PetRenderer:
     ) -> QPixmap:
         """
         Draw a polished fallback bulldozer vector directly using QPainter
-        when asset files are not available.
+        when asset files are not available. Matches reference design with
+        4 silver wheels and sky-blue panoramic window.
         """
         target_w = int(BASE_WIDTH * scale)
         target_h = int(BASE_HEIGHT * scale)
@@ -153,62 +154,124 @@ class PetRenderer:
             painter.translate(BASE_WIDTH, 0)
             painter.scale(-1, 1)
 
-        # Procedural bulldozer
+        # Animation bounce
         bounce = 2 if (state == "walk" and frame_idx % 2 == 1) else 0
 
-        # Chassis
-        painter.setBrush(QBrush(QColor(252, 196, 25)))
-        painter.setPen(QPen(QColor(180, 130, 10), 2))
-        painter.drawRoundedRect(QRectF(22, 42 + bounce, 78, 36), 8, 8)
+        # Colors matching reference
+        yellow_main = QColor(250, 195, 30)
+        yellow_light = QColor(255, 235, 120)
+        border_pen = QPen(QColor(175, 110, 10), 2)
 
-        # Cabin
-        painter.setBrush(QBrush(QColor(255, 212, 59)))
-        painter.drawRoundedRect(QRectF(50, 22 + bounce, 44, 30), 6, 6)
+        # 1. Exhaust pipe
+        painter.setBrush(QBrush(QColor(70, 75, 85)))
+        painter.setPen(QPen(QColor(35, 40, 48), 1))
+        painter.drawRect(QRectF(20, 30 + bounce, 5, 20))
 
-        # Window
-        painter.setBrush(QBrush(QColor(40, 60, 85)))
-        painter.setPen(QPen(QColor(30, 45, 65), 1))
-        painter.drawRoundedRect(QRectF(56, 28 + bounce, 33, 20), 4, 4)
+        # 2. Cabin (Rises above rear-middle of chassis)
+        painter.setBrush(QBrush(yellow_main))
+        painter.setPen(border_pen)
+        painter.drawRoundedRect(QRectF(24, 16 + bounce, 54, 36), 7, 7)
 
-        # Eye
-        painter.setBrush(QBrush(QColor(255, 255, 255)))
+        # Cabin roof highlight
+        painter.setPen(QPen(yellow_light, 2))
+        painter.drawLine(QPointF(28, 18 + bounce), QPointF(74, 18 + bounce))
+
+        # 3. Main Chassis Lower Body
+        painter.setBrush(QBrush(yellow_main))
+        painter.setPen(border_pen)
+        painter.drawRoundedRect(QRectF(14, 44 + bounce, 96, 24), 6, 6)
+
+        # Chassis highlight
+        painter.setPen(QPen(yellow_light, 2))
+        painter.drawLine(QPointF(18, 46 + bounce), QPointF(106, 46 + bounce))
+
+        # 4. Roof Amber Beacon
+        beacon_color = QColor(255, 140, 0) if (state == "walk" or frame_idx % 2 == 1) else QColor(225, 95, 0)
+        painter.setBrush(QBrush(beacon_color))
+        painter.setPen(QPen(QColor(135, 45, 0), 1))
+        painter.drawRoundedRect(QRectF(47, 10 + bounce, 8, 6), 2, 2)
+
+        # 5. Large Blue Panoramic Window
+        painter.setBrush(QBrush(QColor(2, 132, 199)))
+        painter.setPen(QPen(QColor(14, 116, 144), 1))
+        painter.drawRoundedRect(QRectF(30, 21 + bounce, 42, 27), 5, 5)
+
+        # Sky blue glass
+        painter.setBrush(QBrush(QColor(56, 189, 248)))
         painter.setPen(Qt.NoPen)
-        painter.drawEllipse(QPointF(75, 38 + bounce), 4, 5)
-        painter.setBrush(QBrush(QColor(35, 70, 120)))
-        painter.drawEllipse(QPointF(76, 38 + bounce), 2, 3)
+        painter.drawRoundedRect(QRectF(31, 22 + bounce, 40, 25), 4, 4)
 
-        # Blade
-        painter.setBrush(QBrush(QColor(185, 192, 202)))
-        painter.setPen(QPen(QColor(100, 108, 120), 2))
+        # Top lighter sheen
+        painter.setBrush(QBrush(QColor(125, 211, 252)))
+        painter.drawRoundedRect(QRectF(31, 22 + bounce, 40, 12), 4, 4)
+
+        # White reflection shine
+        painter.setPen(QPen(QColor(255, 255, 255, 240), 2))
+        painter.drawLine(QPointF(34, 25 + bounce), QPointF(49, 25 + bounce))
+        painter.drawLine(QPointF(34, 25 + bounce), QPointF(34, 33 + bounce))
+
+        # 6. Front Snowplow Blade & Hydraulic Arm
+        painter.setPen(QPen(QColor(100, 116, 139), 4))
+        painter.drawLine(QPointF(106, 62 + bounce), QPointF(114, 68 + bounce))
+
+        painter.setBrush(QBrush(QColor(203, 213, 225)))
+        painter.setPen(QPen(QColor(100, 116, 139), 1))
         blade_poly = QPolygonF([
-            QPointF(102, 54 + bounce),
-            QPointF(118, 56 + bounce),
-            QPointF(120, 84 + bounce),
-            QPointF(102, 86 + bounce)
+            QPointF(114, 50 + bounce),
+            QPointF(123, 46 + bounce),
+            QPointF(126, 88 + bounce),
+            QPointF(124, 94 + bounce),
+            QPointF(114, 94 + bounce),
+            QPointF(112, 56 + bounce)
         ])
         painter.drawPolygon(blade_poly)
+        painter.setPen(QPen(QColor(255, 255, 255), 2))
+        painter.drawLine(QPointF(114, 94 + bounce), QPointF(126, 94 + bounce))
 
-        # Treads
-        painter.setBrush(QBrush(QColor(42, 45, 50)))
-        painter.setPen(QPen(QColor(25, 28, 32), 2))
-        painter.drawRoundedRect(QRectF(14, 68, 84, 26), 12, 12)
+        # 7. Caterpillar Treads (Belt)
+        painter.setBrush(QBrush(QColor(30, 41, 59)))
+        painter.setPen(QPen(QColor(15, 23, 42), 2))
+        painter.drawRoundedRect(QRectF(12, 66, 94, 28), 14, 14)
 
-        # Wheels
-        painter.setBrush(QBrush(QColor(245, 190, 25)))
-        painter.setPen(QPen(QColor(180, 130, 10), 1))
-        painter.drawEllipse(QPointF(28, 81), 8, 8)
-        painter.drawEllipse(QPointF(56, 81), 8, 8)
-        painter.drawEllipse(QPointF(84, 81), 8, 8)
+        painter.setBrush(QBrush(QColor(51, 65, 85)))
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(QRectF(15, 69, 88, 22), 11, 11)
+
+        # 8. 4 Silver Wheels
+        wheel_centers = [25.0, 47.0, 69.0, 91.0]
+        wy = 80.0
+        r = 9.5
+
+        tread_phase = (frame_idx / 6.0) * math.pi * 2 if state == "walk" else 0.0
+
+        for wx in wheel_centers:
+            # Silver rim
+            painter.setBrush(QBrush(QColor(226, 232, 240)))
+            painter.setPen(QPen(QColor(100, 116, 139), 1))
+            painter.drawEllipse(QPointF(wx, wy), r, r)
+
+            # Dark hub center
+            painter.setBrush(QBrush(QColor(30, 41, 59)))
+            painter.setPen(Qt.NoPen)
+            painter.drawEllipse(QPointF(wx, wy), 3.5, 3.5)
+
+            # Spokes
+            painter.setPen(QPen(QColor(71, 85, 105), 1.5))
+            for i in range(4):
+                ang = tread_phase + i * (math.pi / 2)
+                p1 = QPointF(wx + math.cos(ang) * 3.5, wy + math.sin(ang) * 3.5)
+                p2 = QPointF(wx + math.cos(ang) * (r - 2.0), wy + math.sin(ang) * (r - 2.0))
+                painter.drawLine(p1, p2)
 
         # State emote overlay
         if state == "sleep":
             painter.setPen(QPen(QColor(100, 200, 255), 2))
             painter.setFont(QFont("Arial", 12, QFont.Bold))
-            painter.drawText(80, 20, "Zzz")
+            painter.drawText(80, 25, "Zzz")
         elif state == "interact":
             painter.setPen(Qt.NoPen)
             painter.setBrush(QBrush(QColor(255, 80, 120)))
-            painter.drawEllipse(QPointF(70, 14), 5, 5)
+            painter.drawEllipse(QPointF(65, 12), 5, 5)
 
         painter.end()
         return pm
