@@ -244,7 +244,6 @@ class MovementController(QObject):
                 self._vy = 0.0
                 self.state_requested.emit("idle")
                 self._action_timer = random.uniform(1.5, 3.5)
-            self._action_timer = pause_time
 
     def _physics_step(self) -> None:
         """Main update loop executed at ~60 FPS."""

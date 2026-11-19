@@ -642,6 +642,72 @@ class WindowLedge:
             self.depths[col] -= flow
             self.depths[col + 1] += flow
 
+    def plow_snow(
+        self,
+        pet_x: float,
+        pet_w: float,
+        facing_right: bool,
+        drop_callback: Optional[Callable] = None
+    ) -> None:
+        """Plow snow on this window ledge when pet bulldozer walks across it."""
+        if not self.depths:
+            return
+
+        col_step = float(self.COL_STEP)
+        blade_x = pet_x + pet_w - 4.0 if facing_right else pet_x + 4.0
+
+        if facing_right:
+            col_blade = int((blade_x - self.x1) // col_step)
+            col_tail = max(0, int((pet_x - self.x1) // col_step))
+
+            # Clear behind bulldozer
+            for c in range(max(0, col_tail), min(self.num_cols, col_blade + 1)):
+                self.depths[c] = 0.0
+
+            # Mound ahead of blade
+            mound_span_cols = int(22.0 / col_step)
+            for c in range(max(0, col_blade), min(self.num_cols, col_blade + mound_span_cols)):
+                dist = (self.x1 + c * col_step) - blade_x
+                if 0.0 <= dist <= 22.0:
+                    t = dist / 22.0
+                    m_val = 8.5 * (1.0 - (3.0 * t * t - 2.0 * t * t * t))
+                    self.depths[c] = max(self.depths[c], m_val)
+
+            # If blade reached right edge of ledge, cascade pushed snow off the window!
+            if blade_x >= self.x2 - 8.0 and drop_callback:
+                if random.random() < 0.4:
+                    drop_callback(
+                        self.x2, self.y, 4.5,
+                        random.uniform(20.0, 45.0), random.uniform(-10.0, 5.0),
+                        is_snowball=True, source_hwnd=self.hwnd
+                    )
+
+        else:
+            col_blade = int((blade_x - self.x1) // col_step)
+            col_tail = min(self.num_cols - 1, int(((pet_x + pet_w) - self.x1) // col_step))
+
+            # Clear behind bulldozer
+            for c in range(max(0, col_blade), min(self.num_cols, col_tail + 1)):
+                self.depths[c] = 0.0
+
+            # Mound ahead of blade
+            mound_span_cols = int(22.0 / col_step)
+            for c in range(max(0, col_blade - mound_span_cols), min(self.num_cols, col_blade + 1)):
+                dist = blade_x - (self.x1 + c * col_step)
+                if 0.0 <= dist <= 22.0:
+                    t = dist / 22.0
+                    m_val = 8.5 * (1.0 - (3.0 * t * t - 2.0 * t * t * t))
+                    self.depths[c] = max(self.depths[c], m_val)
+
+            # If blade reached left edge of ledge, cascade pushed snow off!
+            if blade_x <= self.x1 + 8.0 and drop_callback:
+                if random.random() < 0.4:
+                    drop_callback(
+                        self.x1, self.y, 4.5,
+                        random.uniform(-45.0, -20.0), random.uniform(-10.0, 5.0),
+                        is_snowball=True, source_hwnd=self.hwnd
+                    )
+
     def render(self, painter: QPainter) -> None:
         """
         Render soft, elegant snow capping resting precisely on the window top.
@@ -765,9 +831,18 @@ class SnowOverlayWindow(QWidget):
         self._window_ledges: Dict[int, WindowLedge] = {}
         self._scan_counter: int = 0
 
-        # Plowing volume accumulator and direction memory
+        # Plowing volume accumulator and pet tracking
         self._plowed_snow_volume: float = 0.0
         self._last_facing_right: bool = True
+        self._pet_x: int = -1
+        self._pet_y: int = -1
+        self._pet_w: int = 64
+        self._pet_h: int = 46
+        self._pet_facing_right: bool = True
+        self._pet_is_on_ground: bool = False
+        self._pet_last_move_time: float = 0.0
+        self._active_mound_c0: int = -1
+        self._active_mound_c1: int = -1
 
         # Twinkle glint positions across the snow surface
         self._glints: List[Tuple[float, float, float]] = []
@@ -957,15 +1032,22 @@ class SnowOverlayWindow(QWidget):
 
     @staticmethod
     def _get_mound_height(dist_from_blade: float, peak_h: float) -> float:
-        """Continuous C^1 smooth cubic ease profile for the pushed snow mound."""
+        """
+        Continuous, natural curling snow wave profile matching the reference image.
+        Packs tightly against the vertical push blade face, crests in a curling wave peak,
+        and gracefully slopes down into the ground snow.
+        """
         if dist_from_blade < 0:
-            return 0.2
-        elif dist_from_blade < 5.0:
-            t = dist_from_blade / 5.0
-            return 0.5 + (peak_h - 0.5) * (3.0 * t * t - 2.0 * t * t * t)
-        elif dist_from_blade <= 18.0:
-            t = (dist_from_blade - 5.0) / 13.0
-            return peak_h * (1.0 - (3.0 * t * t - 2.0 * t * t * t))
+            return 0.35
+        elif dist_from_blade <= 6.0:
+            # Rises from blade face (0.85 * peak_h) to peak crest (1.0 * peak_h)
+            t = dist_from_blade / 6.0
+            return peak_h * (0.85 + 0.15 * (3.0 * t * t - 2.0 * t * t * t))
+        elif dist_from_blade <= 38.0:
+            # Smooth cubic ease-out down from wave peak to base snow level
+            t = (dist_from_blade - 6.0) / 32.0
+            smooth_fall = 1.0 - (3.0 * t * t - 2.0 * t * t * t)
+            return peak_h * smooth_fall
         return 0.0
 
     def plow_snow(
@@ -977,15 +1059,40 @@ class SnowOverlayWindow(QWidget):
         facing_right: bool
     ) -> None:
         """Cleans ground along bulldozer path and smoothly shapes pushed snow mound."""
-        if not self._is_active or not self._snow_bank:
+        if not self._is_active:
             return
 
+        self._pet_x = pet_x
+        self._pet_y = pet_y
+        self._pet_w = pet_w
+        self._pet_h = pet_h
+        self._pet_facing_right = facing_right
+        self._pet_last_move_time = self._elapsed_time
+
         ground_y = self._get_ground_y()
-        if abs((pet_y + pet_h) - ground_y) > 20:
+        is_on_ground = abs((pet_y + pet_h) - ground_y) <= 25
+        self._pet_is_on_ground = is_on_ground
+
+        # 1. Window Ledge Plowing (if pet is on top of an active window tab)
+        if not is_on_ground:
+            pet_mid_x = pet_x + pet_w * 0.5
+            for ledge in self._window_ledges.values():
+                if abs((pet_y + pet_h) - ledge.y) <= 22:
+                    if (ledge.x1 - 15.0) <= pet_mid_x <= (ledge.x2 + 15.0):
+                        ledge.plow_snow(
+                            float(pet_x), float(pet_w), facing_right,
+                            drop_callback=self._on_snow_dropped_from_ledge
+                        )
+                        return
+            return
+
+        # 2. Ground Plowing
+        if not self._snow_bank:
             return
 
         if facing_right != self._last_facing_right:
             self._last_facing_right = facing_right
+            # Turning around leaves gathered snow on the ground as a drift, resets current push volume
             self._plowed_snow_volume = 0.0
 
         num_cols = self._num_cols
@@ -996,6 +1103,7 @@ class SnowOverlayWindow(QWidget):
             col_blade = int(blade_x // col_step)
             col_tail = max(0, int(pet_x // col_step))
 
+            # Clear path behind bulldozer
             gathered_snow = 0.0
             for c in range(col_tail, min(num_cols, col_blade + 1)):
                 if self._snow_bank[c] > 0.35:
@@ -1003,26 +1111,33 @@ class SnowOverlayWindow(QWidget):
                     gathered_snow += cleared
                     self._snow_bank[c] = 0.35
 
-            self._plowed_snow_volume = min(40.0, self._plowed_snow_volume + gathered_snow * 0.3)
-            peak_h = min(8.8, 2.8 + self._plowed_snow_volume * 0.10)
+            self._plowed_snow_volume = min(180.0, self._plowed_snow_volume + gathered_snow * 0.5)
+            # Dynamic peak height that builds up to 32px matching reference image!
+            peak_h = min(32.0, 16.0 + self._plowed_snow_volume * 0.12)
 
-            mound_span_cols = int(18.0 / col_step)
+            mound_span_cols = int(38.0 / col_step)
+            self._active_mound_c0 = col_blade
+            self._active_mound_c1 = min(num_cols - 1, col_blade + mound_span_cols)
+
             for c in range(col_blade, min(num_cols, col_blade + mound_span_cols)):
                 dist = (c * col_step) - blade_x
                 mound_val = self._get_mound_height(dist, peak_h)
                 if mound_val > self._snow_bank[c]:
-                    self._snow_bank[c] = self._snow_bank[c] * 0.35 + mound_val * 0.65
+                    self._snow_bank[c] = mound_val
 
-            if len(self._spray_particles) < 18 and random.random() < 0.25:
+            # Fine powder spray flying off blade crest
+            if len(self._spray_particles) < 24 and random.random() < 0.35:
+                spray_y = float(ground_y - peak_h * 0.55)
                 self._spray_particles.append(
-                    SnowSprayParticle(blade_x, float(ground_y - 3), facing_right=True)
+                    SnowSprayParticle(blade_x + 4.0, spray_y, facing_right=True)
                 )
 
         else:
-            blade_x = float(pet_x + 4)
+            blade_x = float(pet_x + 6)
             col_blade = int(blade_x // col_step)
             col_tail = min(num_cols - 1, int((pet_x + pet_w) // col_step))
 
+            # Clear path behind bulldozer
             gathered_snow = 0.0
             for c in range(max(0, col_blade), col_tail + 1):
                 if self._snow_bank[c] > 0.35:
@@ -1030,19 +1145,23 @@ class SnowOverlayWindow(QWidget):
                     gathered_snow += cleared
                     self._snow_bank[c] = 0.35
 
-            self._plowed_snow_volume = min(40.0, self._plowed_snow_volume + gathered_snow * 0.3)
-            peak_h = min(8.8, 2.8 + self._plowed_snow_volume * 0.10)
+            self._plowed_snow_volume = min(180.0, self._plowed_snow_volume + gathered_snow * 0.5)
+            peak_h = min(32.0, 16.0 + self._plowed_snow_volume * 0.12)
 
-            mound_span_cols = int(18.0 / col_step)
+            mound_span_cols = int(38.0 / col_step)
+            self._active_mound_c0 = max(0, col_blade - mound_span_cols)
+            self._active_mound_c1 = col_blade
+
             for c in range(max(0, col_blade - mound_span_cols), col_blade + 1):
                 dist = blade_x - (c * col_step)
                 mound_val = self._get_mound_height(dist, peak_h)
                 if mound_val > self._snow_bank[c]:
-                    self._snow_bank[c] = self._snow_bank[c] * 0.35 + mound_val * 0.65
+                    self._snow_bank[c] = mound_val
 
-            if len(self._spray_particles) < 18 and random.random() < 0.25:
+            if len(self._spray_particles) < 24 and random.random() < 0.35:
+                spray_y = float(ground_y - peak_h * 0.55)
                 self._spray_particles.append(
-                    SnowSprayParticle(blade_x, float(ground_y - 3), facing_right=False)
+                    SnowSprayParticle(blade_x - 4.0, spray_y, facing_right=False)
                 )
 
     def _on_tick(self) -> None:
@@ -1127,16 +1246,26 @@ class SnowOverlayWindow(QWidget):
                         self._snow_bank[col] = min(self.MAX_DEPTH, self._snow_bank[col] + deposit)
         self._falling_chunks = alive_chunks
 
-        # 3. Continuous ground powder diffusion
+        # 3. Continuous ground powder diffusion (gentle, natural settling)
+        mound_c0 = getattr(self, "_active_mound_c0", -1)
+        mound_c1 = getattr(self, "_active_mound_c1", -1)
+        is_pet_active = (
+            getattr(self, "_pet_is_on_ground", False) and
+            (self._elapsed_time - getattr(self, "_pet_last_move_time", 0.0) < 5.0)
+        )
+
         for col in range(1, self._num_cols - 1):
+            if is_pet_active and (mound_c0 - 2 <= col <= mound_c1 + 2):
+                # The pushed snow wave is held firmly in shape by the bulldozer blade!
+                continue
             diff_left = self._snow_bank[col] - self._snow_bank[col - 1]
-            if diff_left > 0.35:
-                flow = diff_left * 0.15
+            if diff_left > 0.4:
+                flow = diff_left * 0.04
                 self._snow_bank[col] -= flow
                 self._snow_bank[col - 1] += flow
             diff_right = self._snow_bank[col] - self._snow_bank[col + 1]
-            if diff_right > 0.35:
-                flow = diff_right * 0.15
+            if diff_right > 0.4:
+                flow = diff_right * 0.04
                 self._snow_bank[col] -= flow
                 self._snow_bank[col + 1] += flow
 
@@ -1186,10 +1315,11 @@ class SnowOverlayWindow(QWidget):
                 poly_main.append(QPointF(float(c * self.COL_STEP), float(ground_y - smooth_d[c])))
             poly_main.append(QPointF(float(w), float(ground_y)))
 
-            snow_grad = QLinearGradient(0, ground_y - self.MAX_DEPTH - 1, 0, ground_y)
-            snow_grad.setColorAt(0.0, QColor(255, 255, 255, 245))
-            snow_grad.setColorAt(0.4, QColor(245, 250, 255, 230))
-            snow_grad.setColorAt(1.0, QColor(215, 235, 250, 180))
+            # Gradient accommodates the full 32px curling snow wave
+            snow_grad = QLinearGradient(0, ground_y - 38, 0, ground_y)
+            snow_grad.setColorAt(0.0, QColor(255, 255, 255, 255))
+            snow_grad.setColorAt(0.35, QColor(245, 250, 255, 240))
+            snow_grad.setColorAt(1.0, QColor(215, 235, 250, 200))
 
             painter.setPen(QPen(QColor(255, 255, 255, 240), 0.8))
             painter.setBrush(QBrush(snow_grad))
