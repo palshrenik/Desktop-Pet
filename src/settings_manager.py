@@ -20,7 +20,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "snow_intensity": 100,            # number of flakes: 30 (light) to 300 (heavy)
     "movement_speed": 2.5,            # pixels per tick (1.0 to 6.0)
     "always_on_top": True,
-    "pet_scale": 1.0,                 # 0.7 to 2.0 scale multiplier
+    "pet_scale": 0.50,                # Compact miniature size (70x50 px)
     "start_with_windows": False,
     "sound_enabled": True,
     "idle_sleep_timeout_sec": 25,

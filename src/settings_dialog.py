@@ -96,13 +96,11 @@ class SettingsDialog(QDialog):
 
         # Pet Scale / Size Slider
         h_scale = QHBoxLayout()
-        self.lbl_scale = QLabel("Size: 100%")
+        self.lbl_scale = QLabel("Size: 50% (Small)")
         self.slider_scale = QSlider(Qt.Horizontal)
-        self.slider_scale.setRange(70, 180)  # 70% to 180%
-        self.slider_scale.setValue(100)
-        self.slider_scale.valueChanged.connect(
-            lambda v: self.lbl_scale.setText(f"Size: {v}%")
-        )
+        self.slider_scale.setRange(35, 140)  # 35% (tiny) to 140% (large)
+        self.slider_scale.setValue(50)
+        self.slider_scale.valueChanged.connect(self._update_scale_label)
         h_scale.addWidget(self.lbl_scale)
         h_scale.addWidget(self.slider_scale)
         layout_pet.addLayout(h_scale)
@@ -182,10 +180,14 @@ class SettingsDialog(QDialog):
         self.slider_speed.setValue(int(speed * 10))
         self.lbl_speed.setText(f"Speed: {speed:.1f}")
 
-        scale = float(self.settings.get("pet_scale", 1.0))
+        scale = float(self.settings.get("pet_scale", 0.50))
         scale_pct = int(scale * 100)
         self.slider_scale.setValue(scale_pct)
-        self.lbl_scale.setText(f"Size: {scale_pct}%")
+        self._update_scale_label(scale_pct)
+
+    def _update_scale_label(self, v: int) -> None:
+        tag = "Tiny" if v < 45 else "Small" if v < 65 else "Medium" if v < 85 else "Normal" if v < 110 else "Large"
+        self.lbl_scale.setText(f"Size: {v}% ({tag})")
 
         self.chk_snow.setChecked(bool(self.settings.get("snow_enabled", False)))
         snow_int = int(self.settings.get("snow_intensity", 100))
