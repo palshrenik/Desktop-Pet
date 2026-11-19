@@ -1,16 +1,16 @@
 """Snowfall Particle System & Interactive Snow Plowing for Desktop Pet.
-Features ultra-smooth 60 FPS physics, realistic falling ice crystals, natural
-ground snow accumulation, soft powder drifts, twinkling diamond glints, and an
-interactive miniature bulldozer that smoothly plows clean tracks and shapes
-flowing snow mounds with zero stutter or lag!
-Completely click-through so it never interferes with desktop interactions.
+Features realistic falling ice crystals, natural ground snow accumulation,
+interactive bulldozer plowing with silky-smooth mounds, and authentic snow
+accumulation on the top frame of open tab/application windows!
+Strictly collects only on the top ledge with zero snow flying through or
+accumulating in the middle of windows. Completely click-through.
 """
 
 from __future__ import annotations
 
 import math
 import random
-from typing import List, Optional, Tuple, TYPE_CHECKING
+from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .settings_manager import SettingsManager
@@ -19,6 +19,7 @@ from PySide6.QtCore import QPointF, QRect, Qt, QTimer
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QGuiApplication,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -43,7 +44,6 @@ class Snowflake:
     def reset(self, screen_w: int, screen_h: int, spawn_at_top: bool = False) -> None:
         self.x = random.uniform(0, max(100, screen_w))
         self.y = random.uniform(-40, -5) if spawn_at_top else random.uniform(0, max(100, screen_h))
-        # Small, delicate ice particles
         self.radius = random.uniform(1.0, 2.2)
         self.speed_y = random.uniform(32.0, 85.0)  # pixels per second
         self.drift_speed = random.uniform(0.9, 2.4)
@@ -51,9 +51,7 @@ class Snowflake:
         self.alpha = int(random.uniform(170, 245))
 
     def update(self, dt: float, screen_w: int, screen_h: int, time_sec: float) -> None:
-        # Fall downward
         self.y += self.speed_y * dt
-        # Gentle horizontal sinusoidal sway
         self.x += math.sin(time_sec * self.drift_speed + self.sway_offset) * (self.speed_y * 0.28 * dt)
 
         if self.x < -10:
@@ -70,7 +68,6 @@ class SnowSprayParticle:
     def __init__(self, x: float, y: float, facing_right: bool) -> None:
         self.x = x
         self.y = y
-        # Velocity tossing forward in direction of movement
         forward_vx = random.uniform(35.0, 75.0)
         self.vx = forward_vx if facing_right else -forward_vx
         self.vy = random.uniform(-50.0, -20.0)
@@ -80,7 +77,6 @@ class SnowSprayParticle:
         self.alpha = 240
 
     def update(self, dt: float) -> bool:
-        """Update physics; returns False if particle has expired."""
         self.life -= dt
         if self.life <= 0:
             return False
@@ -92,16 +88,118 @@ class SnowSprayParticle:
         return True
 
 
+class WindowLedge:
+    """
+    Represents the top horizontal ledge of an open desktop application/tab window.
+    Collects snow exclusively on its upper border/frame with zero snow inside the window.
+    """
+
+    COL_STEP = 3  # 3 pixels per ledge column for smooth rendering
+
+    __slots__ = ("hwnd", "x1", "x2", "y", "depths", "num_cols", "last_seen_time")
+
+    def __init__(self, hwnd: int, x1: float, x2: float, y: float) -> None:
+        self.hwnd = hwnd
+        self.x1 = x1
+        self.x2 = x2
+        self.y = y
+        self.last_seen_time = 0.0
+
+        width = max(10.0, x2 - x1)
+        self.num_cols = max(4, int(width // self.COL_STEP) + 1)
+        # Gentle initial dusting of snow along the top frame (2.5 to 5.0 px)
+        self.depths = [
+            (3.2 + 1.2 * math.sin(i * 0.22) + 0.6 * math.cos(i * 0.45))
+            * min(1.0, min(i, self.num_cols - 1 - i) / 4.0)
+            for i in range(self.num_cols)
+        ]
+
+    def update_position(self, x1: float, x2: float, y: float) -> None:
+        """Update window position when moved or resized."""
+        self.x1 = x1
+        self.x2 = x2
+        self.y = y
+
+    def get_surface_y(self, x: float) -> float:
+        """Get top snow surface Y coordinate at horizontal position X."""
+        if x < self.x1 or x > self.x2 or not self.depths:
+            return self.y
+        rel_x = x - self.x1
+        col = max(0, min(self.num_cols - 1, int(rel_x // self.COL_STEP)))
+        return self.y - self.depths[col]
+
+    def add_snow(self, x: float, amount: float = 0.22) -> None:
+        """Deposit snow when a falling snowflake hits the window top ledge."""
+        if x < self.x1 or x > self.x2 or not self.depths:
+            return
+        rel_x = x - self.x1
+        col = max(0, min(self.num_cols - 1, int(rel_x // self.COL_STEP)))
+        max_h = 6.8
+        taper = min(1.0, min(col, self.num_cols - 1 - col) / 4.0)
+        target_max = max_h * taper
+
+        if self.depths[col] < target_max:
+            self.depths[col] = min(target_max, self.depths[col] + amount)
+            # Powder diffusion to adjacent ledge columns
+            if col > 0 and self.depths[col] - self.depths[col - 1] > 0.7:
+                flow = (self.depths[col] - self.depths[col - 1]) * 0.15
+                self.depths[col] -= flow
+                self.depths[col - 1] += flow
+            if col < self.num_cols - 1 and self.depths[col] - self.depths[col + 1] > 0.7:
+                flow = (self.depths[col] - self.depths[col + 1]) * 0.15
+                self.depths[col] -= flow
+                self.depths[col + 1] += flow
+
+    def render(self, painter: QPainter) -> None:
+        """Render soft, elegant snow capping resting precisely on the window top."""
+        if not self.depths or self.num_cols < 2:
+            return
+
+        pts: List[QPointF] = []
+        for i in range(self.num_cols):
+            px = self.x1 + i * float(self.COL_STEP)
+            py = self.y - self.depths[i]
+            pts.append(QPointF(px, py))
+        if pts and pts[-1].x() < self.x2:
+            pts.append(QPointF(self.x2, self.y - self.depths[-1]))
+
+        if len(pts) < 2:
+            return
+
+        path = QPainterPath()
+        path.moveTo(self.x1, self.y + 1.0)
+        path.lineTo(pts[0].x(), pts[0].y())
+
+        for i in range(len(pts) - 1):
+            p0 = pts[i]
+            p1 = pts[i + 1]
+            mid = QPointF((p0.x() + p1.x()) * 0.5, (p0.y() + p1.y()) * 0.5)
+            path.quadTo(p0, mid)
+
+        path.lineTo(self.x2, pts[-1].y())
+        path.lineTo(self.x2, self.y + 1.0)
+        path.closeSubpath()
+
+        # Rich white-blue snow gradient
+        grad = QLinearGradient(self.x1, self.y - 7.0, self.x1, self.y + 1.0)
+        grad.setColorAt(0.0, QColor(255, 255, 255, 255))
+        grad.setColorAt(0.5, QColor(246, 251, 255, 245))
+        grad.setColorAt(1.0, QColor(220, 238, 252, 220))
+
+        painter.setPen(QPen(QColor(255, 255, 255, 250), 1.2))
+        painter.setBrush(QBrush(grad))
+        painter.drawPath(path)
+
+
 class SnowOverlayWindow(QWidget):
     """
     Transparent full-screen overlay rendering falling ice particles and accumulating snow.
-    The snow gathers naturally on the ground like real fallen winter snow, settling into
-    soft organic rolling drifts, and is smoothly plowed and piled by the bulldozer at 60 FPS.
+    Snow gathers naturally on the ground AND on the top ledge of open application windows.
     Configured with Qt.WindowTransparentForInput and Windows API WS_EX_TRANSPARENT.
     """
 
-    COL_STEP = 2      # Pixel width per snowbank column
-    MAX_DEPTH = 22.0  # Max natural accumulated snow depth in pixels (blade height ~32)
+    COL_STEP = 2      # Pixel width per ground snowbank column
+    MAX_DEPTH = 22.0  # Max natural ground snow depth in pixels
 
     def __init__(
         self,
@@ -124,7 +222,11 @@ class SnowOverlayWindow(QWidget):
         self._is_active: bool = False
         self._elapsed_time: float = 0.0
 
-        # Plowing volume accumulator and direction memory for buttery smooth transitions
+        # Active window top ledges
+        self._window_ledges: Dict[int, WindowLedge] = {}
+        self._scan_counter: int = 0
+
+        # Plowing volume accumulator and direction memory
         self._plowed_snow_volume: float = 0.0
         self._last_facing_right: bool = True
 
@@ -132,7 +234,7 @@ class SnowOverlayWindow(QWidget):
         self._glints: List[Tuple[float, float, float]] = []
         self._init_glints()
 
-        # Update timer at full 60 FPS (16 ms) for butter-smooth animation & zero lag
+        # Update timer at full 60 FPS (16 ms)
         self._timer_interval_ms = 16
         self._timer = QTimer(self)
         self._timer.setInterval(self._timer_interval_ms)
@@ -158,7 +260,6 @@ class SnowOverlayWindow(QWidget):
     def _update_geometry(self) -> None:
         """Cover total virtual desktop geometry."""
         try:
-            from PySide6.QtGui import QGuiApplication
             screen = QGuiApplication.primaryScreen()
             if screen is not None:
                 geom = screen.geometry()
@@ -175,11 +276,7 @@ class SnowOverlayWindow(QWidget):
         self._init_snow_bank()
 
     def _init_snow_bank(self) -> None:
-        """
-        Initialize columns for ground snow depth.
-        Starts with a natural gentle baseline snow cover (5-7px rolling blanket)
-        so real snow is immediately visible and can be smoothly plowed right away.
-        """
+        """Initialize columns for ground snow depth."""
         w = max(100, self.width())
         self._num_cols = (w + self.COL_STEP - 1) // self.COL_STEP
         self._snow_bank = [
@@ -188,16 +285,14 @@ class SnowOverlayWindow(QWidget):
         ]
 
     def apply_window_flags(self) -> None:
-        """Configure window flags based on always_on_top setting."""
+        """Configure window flags so overlay is transparent and click-through."""
         flags = (
             Qt.FramelessWindowHint
+            | Qt.WindowStaysOnTopHint
             | Qt.Tool
             | Qt.WindowTransparentForInput
             | Qt.NoDropShadowWindowHint
         )
-        if self.settings and self.settings.get("always_on_top", False):
-            flags |= Qt.WindowStaysOnTopHint
-
         self.setWindowFlags(flags)
 
     def showEvent(self, event) -> None:
@@ -205,9 +300,6 @@ class SnowOverlayWindow(QWidget):
         if WindowsIntegration.is_windows():
             hwnd = int(self.winId())
             WindowsIntegration.set_click_through(hwnd, transparent=True)
-            if not (self.settings and self.settings.get("always_on_top", False)):
-                self.lower()
-                WindowsIntegration.send_to_desktop_level(hwnd)
 
     def set_intensity(self, count: int) -> None:
         """Update particle count."""
@@ -244,16 +336,40 @@ class SnowOverlayWindow(QWidget):
             self.hide()
             self._particles.clear()
             self._spray_particles.clear()
+            self._window_ledges.clear()
             self.update()
+
+    def _update_window_ledges(self) -> None:
+        """Scan active desktop application windows and update their top ledges."""
+        try:
+            screen = QGuiApplication.primaryScreen()
+            dpr = screen.devicePixelRatio() if screen else 1.5
+        except Exception:
+            dpr = 1.5
+
+        raw_ledges = WindowsIntegration.get_active_window_ledges(dpr)
+        current_hwnds = set()
+
+        for hwnd, x1, x2, y in raw_ledges:
+            current_hwnds.add(hwnd)
+            if hwnd in self._window_ledges:
+                self._window_ledges[hwnd].update_position(x1, x2, y)
+                self._window_ledges[hwnd].last_seen_time = self._elapsed_time
+            else:
+                ledge = WindowLedge(hwnd, x1, x2, y)
+                ledge.last_seen_time = self._elapsed_time
+                self._window_ledges[hwnd] = ledge
+
+        # Remove closed/minimized windows
+        to_del = [h for h in self._window_ledges if h not in current_hwnds]
+        for h in to_del:
+            del self._window_ledges[h]
 
     @staticmethod
     def _get_mound_height(dist_from_blade: float, peak_h: float) -> float:
-        """
-        Continuous C^1 smooth cubic ease profile for the pushed snow mound.
-        Produces zero cliffs, zero single-frame jumps, and smooth wave motion.
-        """
+        """Continuous C^1 smooth cubic ease profile for the pushed snow mound."""
         if dist_from_blade < 0:
-            return 0.7  # Smooth packed track behind blade
+            return 0.7
         elif dist_from_blade < 8.0:
             t = dist_from_blade / 8.0
             return 1.4 + (peak_h - 1.4) * (3.0 * t * t - 2.0 * t * t * t)
@@ -270,19 +386,14 @@ class SnowOverlayWindow(QWidget):
         pet_h: int,
         facing_right: bool
     ) -> None:
-        """
-        Cleans the ground smoothly along the bulldozer path and physically pushes
-        snow into a continuous, flowing snow mound in the direction of movement.
-        """
+        """Cleans ground along bulldozer path and smoothly shapes pushed snow mound."""
         if not self._is_active or not self._snow_bank:
             return
 
         ground_y = self._get_ground_y()
-        # Only plow when pet is rolling along the floor/taskbar
         if abs((pet_y + pet_h) - ground_y) > 20:
             return
 
-        # Direction reversal: bank the old snow and start a fresh forward sweep
         if facing_right != self._last_facing_right:
             self._last_facing_right = facing_right
             self._plowed_snow_volume = 0.0
@@ -295,7 +406,6 @@ class SnowOverlayWindow(QWidget):
             col_blade = int(blade_x // col_step)
             col_tail = max(0, int(pet_x // col_step))
 
-            # 1. Smoothly clean and compress track under the bulldozer body
             gathered_snow = 0.0
             for c in range(col_tail, min(num_cols, col_blade + 1)):
                 if self._snow_bank[c] > 0.7:
@@ -303,11 +413,9 @@ class SnowOverlayWindow(QWidget):
                     gathered_snow += cleared
                     self._snow_bank[c] = 0.7
 
-            # 2. Smoothly build up pushed snow mound volume
             self._plowed_snow_volume = min(120.0, self._plowed_snow_volume + gathered_snow * 0.4)
             peak_h = min(26.0, 14.0 + self._plowed_snow_volume * 0.1)
 
-            # Continuous mound distribution ahead of the blade with smooth temporal blending
             mound_span_cols = int(35.0 / col_step)
             for c in range(col_blade, min(num_cols, col_blade + mound_span_cols)):
                 dist = (c * col_step) - blade_x
@@ -315,7 +423,6 @@ class SnowOverlayWindow(QWidget):
                 if mound_val > self._snow_bank[c]:
                     self._snow_bank[c] = self._snow_bank[c] * 0.35 + mound_val * 0.65
 
-            # 3. Fine snow spray tossed forward
             if len(self._spray_particles) < 25 and random.random() < 0.35:
                 self._spray_particles.append(
                     SnowSprayParticle(blade_x, float(ground_y - 6), facing_right=True)
@@ -326,7 +433,6 @@ class SnowOverlayWindow(QWidget):
             col_blade = int(blade_x // col_step)
             col_tail = min(num_cols - 1, int((pet_x + pet_w) // col_step))
 
-            # 1. Smoothly clean and compress track under the bulldozer body
             gathered_snow = 0.0
             for c in range(max(0, col_blade), col_tail + 1):
                 if self._snow_bank[c] > 0.7:
@@ -334,11 +440,9 @@ class SnowOverlayWindow(QWidget):
                     gathered_snow += cleared
                     self._snow_bank[c] = 0.7
 
-            # 2. Smoothly build up pushed snow mound volume
             self._plowed_snow_volume = min(120.0, self._plowed_snow_volume + gathered_snow * 0.4)
             peak_h = min(26.0, 14.0 + self._plowed_snow_volume * 0.1)
 
-            # Continuous mound distribution ahead of the blade
             mound_span_cols = int(35.0 / col_step)
             for c in range(max(0, col_blade - mound_span_cols), col_blade + 1):
                 dist = blade_x - (c * col_step)
@@ -346,14 +450,13 @@ class SnowOverlayWindow(QWidget):
                 if mound_val > self._snow_bank[c]:
                     self._snow_bank[c] = self._snow_bank[c] * 0.35 + mound_val * 0.65
 
-            # 3. Fine snow spray tossed forward
             if len(self._spray_particles) < 25 and random.random() < 0.35:
                 self._spray_particles.append(
                     SnowSprayParticle(blade_x, float(ground_y - 6), facing_right=False)
                 )
 
     def _on_tick(self) -> None:
-        """Update particle physics and natural ground snow accumulation at 60 FPS."""
+        """Update particle physics, window ledges, and snow accumulation at 60 FPS."""
         if not self._is_active:
             return
 
@@ -363,16 +466,39 @@ class SnowOverlayWindow(QWidget):
         h = self.height()
         ground_y = self._get_ground_y()
 
-        # 1. Update falling ice particles & smooth realistic snow accumulation
+        # Update window ledges every ~0.3s (20 frames)
+        self._scan_counter += 1
+        if self._scan_counter >= 20:
+            self._scan_counter = 0
+            self._update_window_ledges()
+
+        # 1. Update falling snowflakes and handle collisions
+        ledges_list = list(self._window_ledges.values())
+
         for flake in self._particles:
             flake.update(dt, w, h, self._elapsed_time)
 
+            # Check collision with window top ledges first!
+            landed_on_ledge = False
+            for ledge in ledges_list:
+                if ledge.x1 <= flake.x <= ledge.x2:
+                    surf_y = ledge.get_surface_y(flake.x)
+                    # Flake hits the top ledge: lands and resets to top!
+                    if flake.y >= surf_y and flake.y <= ledge.y + 6.0:
+                        ledge.add_snow(flake.x, 0.22)
+                        flake.reset(w, h, spawn_at_top=True)
+                        landed_on_ledge = True
+                        break
+
+            if landed_on_ledge:
+                continue
+
+            # If not landing on a window ledge, fall to ground level
             col = int(flake.x) // self.COL_STEP
             if 0 <= col < self._num_cols:
                 current_depth = self._snow_bank[col]
                 surface_y = ground_y - current_depth
 
-                # Snowflake lands on snow surface
                 if flake.y >= surface_y:
                     if current_depth < self.MAX_DEPTH:
                         for dc, weight in ((-2, 0.05), (-1, 0.15), (0, 0.28), (1, 0.15), (2, 0.05)):
@@ -386,7 +512,7 @@ class SnowOverlayWindow(QWidget):
             elif flake.y > h + 10:
                 flake.reset(w, h, spawn_at_top=True)
 
-        # 2. Continuous powder diffusion (gentle settling and natural smoothing)
+        # 2. Continuous ground powder diffusion
         for col in range(1, self._num_cols - 1):
             diff_left = self._snow_bank[col] - self._snow_bank[col - 1]
             if diff_left > 0.8:
@@ -410,8 +536,11 @@ class SnowOverlayWindow(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         """
-        Render realistic winter snow on the ground with butter-smooth full-resolution
-        anti-aliased geometry, ambient depth shadows, and crystalline glints.
+        Render realistic winter snowfall, window ledge snow, and ground snowdrifts:
+        - Layer 1: Ground snowbanks along the taskbar / floor
+        - Layer 2: Soft snow capping on the top frame of open tab/application windows
+        - Layer 3: Falling ice crystal particles
+        - Layer 4: Plow spray particles
         """
         if not self._is_active:
             return
@@ -424,14 +553,13 @@ class SnowOverlayWindow(QWidget):
 
         # 1. Draw Accumulated Snow Bank along the taskbar / floor
         if self._snow_bank and num_c > 2:
-            # 3-tap Gaussian smoothing filter across columns for a velvety soft surface
             smooth_d = [0.0] * num_c
             smooth_d[0] = self._snow_bank[0]
             smooth_d[-1] = self._snow_bank[-1]
             for c in range(1, num_c - 1):
                 smooth_d[c] = 0.22 * self._snow_bank[c - 1] + 0.56 * self._snow_bank[c] + 0.22 * self._snow_bank[c + 1]
 
-            # --- Layer 1: Back Ambient Cool-Blue Shadow Drift ---
+            # Back Ambient Cool-Blue Shadow Drift
             poly_back = QPolygonF()
             poly_back.append(QPointF(0, ground_y + 15))
             for c in range(0, num_c, 2):
@@ -443,25 +571,24 @@ class SnowOverlayWindow(QWidget):
             painter.setBrush(QBrush(QColor(170, 205, 235, 120)))
             painter.drawPolygon(poly_back)
 
-            # --- Layer 2: Main Fluffy Snowdrift Body with Full-Resolution Geometry ---
+            # Main Fluffy Snowdrift Body
             poly_main = QPolygonF()
             poly_main.append(QPointF(0, ground_y + 15))
             for c in range(num_c):
                 poly_main.append(QPointF(float(c * self.COL_STEP), float(ground_y - smooth_d[c])))
             poly_main.append(QPointF(float(w), ground_y + 15))
 
-            # Rich winter snow linear gradient
             snow_grad = QLinearGradient(0, ground_y - self.MAX_DEPTH - 10, 0, ground_y + 10)
-            snow_grad.setColorAt(0.0, QColor(255, 255, 255, 255))  # Crisp pure white crest
-            snow_grad.setColorAt(0.4, QColor(246, 251, 255, 250))  # Fluffy powder
-            snow_grad.setColorAt(0.8, QColor(220, 238, 252, 235))  # Soft winter blue reflection
-            snow_grad.setColorAt(1.0, QColor(190, 218, 242, 210))  # Base shadow
+            snow_grad.setColorAt(0.0, QColor(255, 255, 255, 255))
+            snow_grad.setColorAt(0.4, QColor(246, 251, 255, 250))
+            snow_grad.setColorAt(0.8, QColor(220, 238, 252, 235))
+            snow_grad.setColorAt(1.0, QColor(190, 218, 242, 210))
 
             painter.setPen(QPen(QColor(255, 255, 255, 255), 1.5))
             painter.setBrush(QBrush(snow_grad))
             painter.drawPolygon(poly_main)
 
-            # --- Layer 3: Soft Fluffy Snow Puffs along the Ridge ---
+            # Soft Fluffy Snow Puffs along Ridge
             painter.setPen(Qt.NoPen)
             stride_puff = max(1, num_c // 40)
             for c in range(0, num_c, stride_puff):
@@ -475,7 +602,7 @@ class SnowOverlayWindow(QWidget):
                     painter.setBrush(QBrush(puff_grad))
                     painter.drawEllipse(QPointF(px, py), rad, rad * 0.6)
 
-            # --- Layer 4: Twinkling Ice Crystal Glints ---
+            # Twinkling Ice Crystal Glints
             for rel_x, y_off, phase in self._glints:
                 gx = rel_x * w
                 c_idx = min(num_c - 1, max(0, int(gx / self.COL_STEP)))
@@ -489,7 +616,11 @@ class SnowOverlayWindow(QWidget):
                         painter.drawLine(int(gx), int(gy - 2), int(gx), int(gy + 2))
             painter.setPen(Qt.NoPen)
 
-        # 2. Draw Falling Ice Particles (small, delicate crystals)
+        # 2. Draw Snow on Top of Open Window Ledges (Strictly on upper frame)
+        for ledge in self._window_ledges.values():
+            ledge.render(painter)
+
+        # 3. Draw Falling Ice Particles
         painter.setPen(Qt.NoPen)
         for flake in self._particles:
             color = QColor(245, 250, 255, flake.alpha)
@@ -500,7 +631,7 @@ class SnowOverlayWindow(QWidget):
                 flake.radius
             )
 
-        # 3. Draw Plowed Snow Spray Particles
+        # 4. Draw Plowed Snow Spray Particles
         for spray in self._spray_particles:
             color = QColor(255, 255, 255, spray.alpha)
             painter.setBrush(QBrush(color))

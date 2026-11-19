@@ -9,7 +9,7 @@ from ctypes import wintypes
 import os
 import sys
 import winreg
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 
 # Windows API Constants
@@ -76,6 +76,88 @@ class WindowsIntegration:
             return (0, 0, w, h)
         except Exception:
             return (0, 0, 1920, 1080)
+
+    @classmethod
+    def get_active_window_ledges(cls, dpr: float = 1.0) -> List[Tuple[int, float, float, float]]:
+        """
+        Scan for visible application window top ledges located in the desktop area.
+        Returns a list of tuples: (hwnd, logical_x1, logical_x2, logical_y)
+        Scaled accurately by dpr into Qt logical coordinates.
+        """
+        if not cls.is_windows():
+            return []
+
+        try:
+            user32 = ctypes.windll.user32
+            dwmapi = ctypes.windll.dwmapi
+            h = user32.OpenDesktopW("Default", 0, False, 0x1FF)
+            if h:
+                user32.SetThreadDesktop(h)
+
+            WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            current_pid = os.getpid()
+            ledges: List[Tuple[int, float, float, float]] = []
+
+            def enum_cb(hwnd: int, lparam: int) -> bool:
+                if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+                    return True
+
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value == current_pid:
+                    return True
+
+                style = user32.GetWindowLongW(hwnd, -16)  # GWL_STYLE
+                WS_VISIBLE = 0x10000000
+                WS_CHILD = 0x40000000
+                if not (style & WS_VISIBLE) or (style & WS_CHILD):
+                    return True
+
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length == 0:
+                    return True
+
+                cls_buf = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(hwnd, cls_buf, 256)
+                cls_name = cls_buf.value
+
+                ignored_classes = (
+                    "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
+                    "Windows.UI.Core.CoreWindow", "TopLevelWindowForOverflowList",
+                    "ApplicationFrameWindow"
+                )
+                if cls_name in ignored_classes:
+                    return True
+
+                rect = RECT()
+                hr = dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(RECT))
+                if hr != 0:
+                    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+
+                safe_dpr = max(0.5, dpr)
+                lx1 = rect.left / safe_dpr
+                ly = rect.top / safe_dpr
+                lx2 = rect.right / safe_dpr
+                ly2 = rect.bottom / safe_dpr
+
+                lw = lx2 - lx1
+                lh = ly2 - ly
+
+                # Must be an application window in the desktop area (not full-screen, not tiny)
+                if lw < 220 or lh < 140:
+                    return True
+                if lx1 <= 2 and ly <= 2 and lw >= 1270:
+                    return True
+                if ly < 10 or ly > 700 or lx2 < 0 or lx1 > 1280:
+                    return True
+
+                ledges.append((hwnd, lx1, lx2, ly))
+                return True
+
+            user32.EnumWindows(WNDENUMPROC(enum_cb), 0)
+            return ledges
+        except Exception:
+            return []
 
     @classmethod
     def send_to_desktop_level(cls, hwnd: int) -> None:
