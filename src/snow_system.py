@@ -164,234 +164,6 @@ class CascadingSnow:
 FallingSnowChunk = CascadingSnow
 
 
-class LedgeSnowman:
-    """
-    Animated snowman that lives and plays on top of a snowy window ledge.
-    - Waddles back and forth along the snow-covered ledge
-    - Rolls a snowball using the accumulated snow on top of the tab
-    - Pushes snowballs off the ledge so they tumble and cascade onto tabs below
-    - Features Santa hat, scarf, coal eyes, orange carrot nose, and rosy cheeks
-    """
-
-    __slots__ = (
-        "x", "vx", "facing_right", "has_hat", "scale",
-        "waddle_phase", "action_timer", "rolling_snowball",
-        "snowball_radius", "snowball_rel_x", "snowball_rot"
-    )
-
-    def __init__(
-        self,
-        x: float,
-        facing_right: bool = True,
-        has_hat: bool = True,
-        scale: float = 1.0
-    ) -> None:
-        self.x = x
-        self.vx = 22.0 * scale if facing_right else -22.0 * scale
-        self.facing_right = facing_right
-        self.has_hat = has_hat
-        self.scale = scale
-        self.waddle_phase = random.uniform(0, math.pi * 2)
-        self.action_timer = random.uniform(3.0, 6.0)
-        self.rolling_snowball = True
-        self.snowball_radius = random.uniform(3.8, 5.2) * scale
-        self.snowball_rel_x = 10.0 * scale if facing_right else -10.0 * scale
-        self.snowball_rot = 0.0
-
-    def update(
-        self,
-        dt: float,
-        ledge_x1: float,
-        ledge_x2: float,
-        ledge_y: float,
-        drop_callback: Optional[Callable] = None,
-        source_hwnd: int = 0
-    ) -> None:
-        self.waddle_phase += dt * 7.5
-        self.x += self.vx * dt
-        self.snowball_rot += (self.vx / max(1.0, self.snowball_radius)) * dt
-
-        margin = 22.0 * self.scale
-        min_x = ledge_x1 + margin
-        max_x = ledge_x2 - margin
-
-        if max_x <= min_x:
-            return
-
-        # Check reaching ledge boundary
-        if self.facing_right and self.x >= max_x:
-            self.x = max_x
-            self.facing_right = False
-            self.vx = -abs(self.vx)
-            # Push the rolled snowball off the edge to cascade to lower tabs!
-            if self.rolling_snowball and drop_callback:
-                ball_x = self.x + 8.0 * self.scale
-                drop_callback(
-                    ball_x, ledge_y, self.snowball_radius,
-                    random.uniform(20.0, 45.0), random.uniform(-10.0, 5.0),
-                    is_snowball=True, source_hwnd=source_hwnd
-                )
-                self.rolling_snowball = False
-                self.action_timer = random.uniform(1.8, 4.0)
-        elif not self.facing_right and self.x <= min_x:
-            self.x = min_x
-            self.facing_right = True
-            self.vx = abs(self.vx)
-            if self.rolling_snowball and drop_callback:
-                ball_x = self.x - 8.0 * self.scale
-                drop_callback(
-                    ball_x, ledge_y, self.snowball_radius,
-                    random.uniform(-45.0, -20.0), random.uniform(-10.0, 5.0),
-                    is_snowball=True, source_hwnd=source_hwnd
-                )
-                self.rolling_snowball = False
-                self.action_timer = random.uniform(1.8, 4.0)
-
-        # After a brief pause, start rolling a new snowball from the snow on the tab!
-        if not self.rolling_snowball:
-            self.action_timer -= dt
-            if self.action_timer <= 0:
-                self.rolling_snowball = True
-                self.snowball_radius = random.uniform(3.8, 5.2) * self.scale
-                self.snowball_rel_x = 10.0 * self.scale if self.facing_right else -10.0 * self.scale
-                self.action_timer = random.uniform(4.0, 8.0)
-
-    def render(self, painter: QPainter, base_y: float) -> None:
-        painter.save()
-        scale = self.scale
-        hop_y = abs(math.sin(self.waddle_phase)) * 1.0 * scale
-        sway = math.sin(self.waddle_phase) * 0.07
-
-        painter.translate(self.x, base_y - hop_y)
-        painter.rotate(math.degrees(sway))
-
-        r_base = 6.8 * scale
-        r_mid = 5.0 * scale
-        r_head = 4.0 * scale
-
-        y_base = -r_base
-        y_mid = y_base - r_base * 0.85 - r_mid
-        y_head = y_mid - r_mid * 0.85 - r_head
-
-        def sphere_brush(cx: float, cy: float, r: float) -> QBrush:
-            g = QRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 1.1)
-            g.setColorAt(0.0, QColor(255, 255, 255))
-            g.setColorAt(0.7, QColor(242, 248, 255))
-            g.setColorAt(1.0, QColor(205, 228, 248))
-            return QBrush(g)
-
-        pen_edge = QPen(QColor(215, 232, 248, 180), 0.7 * scale)
-
-        # 1. Base sphere
-        painter.setPen(pen_edge)
-        painter.setBrush(sphere_brush(0, y_base, r_base))
-        painter.drawEllipse(QPointF(0, y_base), r_base, r_base)
-
-        # 2. Middle sphere
-        painter.setBrush(sphere_brush(0, y_mid, r_mid))
-        painter.drawEllipse(QPointF(0, y_mid), r_mid, r_mid)
-
-        # Charcoal buttons
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QBrush(QColor(35, 35, 40)))
-        btn_x = 1.0 * scale if self.facing_right else -1.0 * scale
-        for dy in (-1.8 * scale, 0.4 * scale, 2.6 * scale):
-            painter.drawEllipse(QPointF(btn_x, y_mid + dy), 0.85 * scale, 0.85 * scale)
-
-        # 3. Scarf
-        scarf_color = QColor(215, 30, 40)
-        painter.setBrush(QBrush(scarf_color))
-        painter.setPen(QPen(QColor(180, 20, 30), 0.6 * scale))
-        scarf_y = (y_mid + y_head) * 0.5 + 0.5 * scale
-        painter.drawRoundedRect(
-            QRectF(-r_mid * 0.95, scarf_y - 1.8 * scale, r_mid * 1.9, 3.6 * scale),
-            1.8 * scale, 1.8 * scale
-        )
-
-        # Scarf tail dangling and swaying
-        tail_x = (r_mid * 0.3) if self.facing_right else (-r_mid * 0.8)
-        tail_path = QPainterPath()
-        tail_path.moveTo(tail_x, scarf_y)
-        tail_path.lineTo(tail_x + (3.0 * scale if self.facing_right else -3.0 * scale), scarf_y + 7.5 * scale)
-        tail_path.lineTo(tail_x + (5.5 * scale if self.facing_right else -0.5 * scale), scarf_y + 7.0 * scale)
-        tail_path.lineTo(tail_x + (2.5 * scale if self.facing_right else -2.5 * scale), scarf_y)
-        tail_path.closeSubpath()
-        painter.drawPath(tail_path)
-
-        # 4. Head sphere
-        painter.setPen(pen_edge)
-        painter.setBrush(sphere_brush(0, y_head, r_head))
-        painter.drawEllipse(QPointF(0, y_head), r_head, r_head)
-
-        # Rosy cheeks
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QBrush(QColor(255, 140, 160, 140)))
-        painter.drawEllipse(QPointF(-2.2 * scale, y_head + 1.0 * scale), 1.4 * scale, 1.0 * scale)
-        painter.drawEllipse(QPointF(2.2 * scale, y_head + 1.0 * scale), 1.4 * scale, 1.0 * scale)
-
-        # Coal eyes
-        painter.setBrush(QBrush(QColor(20, 20, 25)))
-        eye_dx = 1.6 * scale
-        painter.drawEllipse(QPointF(-eye_dx * 0.6 if self.facing_right else -eye_dx * 1.2, y_head - 0.8 * scale), 0.9 * scale, 0.9 * scale)
-        painter.drawEllipse(QPointF(eye_dx * 1.2 if self.facing_right else eye_dx * 0.6, y_head - 0.8 * scale), 0.9 * scale, 0.9 * scale)
-
-        # Carrot nose
-        painter.setBrush(QBrush(QColor(255, 120, 0)))
-        nose_path = QPainterPath()
-        nx = 0.5 * scale if self.facing_right else -0.5 * scale
-        ny = y_head + 0.3 * scale
-        nose_path.moveTo(nx, ny - 1.0 * scale)
-        nose_path.lineTo(nx + (5.0 * scale if self.facing_right else -5.0 * scale), ny + 0.4 * scale)
-        nose_path.lineTo(nx, ny + 1.0 * scale)
-        nose_path.closeSubpath()
-        painter.drawPath(nose_path)
-
-        # Cheerful smile
-        painter.setPen(QPen(QColor(40, 40, 45), 0.8 * scale))
-        painter.setBrush(Qt.NoBrush)
-        smile_rect = QRectF(-2.0 * scale, y_head + 1.0 * scale, 4.0 * scale, 2.5 * scale)
-        painter.drawArc(smile_rect, 200 * 16, 140 * 16)
-
-        # 5. Santa Hat
-        if self.has_hat:
-            hat_base_y = y_head - r_head * 0.7
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QBrush(QColor(215, 30, 40)))
-            hat_path = QPainterPath()
-            hat_path.moveTo(-r_head * 0.95, hat_base_y)
-            hat_path.lineTo(r_head * 0.95, hat_base_y)
-            tip_x = (r_head * 1.4) if self.facing_right else (-r_head * 1.4)
-            tip_y = hat_base_y - r_head * 1.9
-            hat_path.quadTo(0, hat_base_y - r_head * 1.6, tip_x, tip_y)
-            hat_path.closeSubpath()
-            painter.drawPath(hat_path)
-
-            # White fluffy trim
-            painter.setBrush(QBrush(QColor(255, 255, 255)))
-            painter.setPen(QPen(QColor(230, 240, 250), 0.5 * scale))
-            painter.drawRoundedRect(
-                QRectF(-r_head * 1.05, hat_base_y - 1.6 * scale, r_head * 2.1, 3.2 * scale),
-                1.6 * scale, 1.6 * scale
-            )
-
-            # White pom-pom
-            painter.drawEllipse(QPointF(tip_x, tip_y), 2.2 * scale, 2.2 * scale)
-
-        # 6. Rolling snowball
-        if self.rolling_snowball:
-            ball_r = self.snowball_radius
-            bx = (10.0 * scale) if self.facing_right else (-10.0 * scale)
-            by = -ball_r
-            painter.setPen(pen_edge)
-            painter.setBrush(sphere_brush(bx, by, ball_r))
-            painter.drawEllipse(QPointF(bx, by), ball_r, ball_r)
-
-            # Little wooden twig arm reaching to the rolling snowball
-            painter.setPen(QPen(QColor(110, 75, 45), 1.1 * scale))
-            painter.drawLine(QPointF(0, y_mid), QPointF(bx * 0.65, by))
-
-        painter.restore()
-
 
 class WindowLedge:
     """
@@ -405,7 +177,7 @@ class WindowLedge:
 
     COL_STEP = 3  # 3 pixels per ledge column for smooth rendering
 
-    __slots__ = ("hwnd", "x1", "x2", "y", "depths", "num_cols", "last_seen_time", "snowmen")
+    __slots__ = ("hwnd", "x1", "x2", "y", "depths", "num_cols", "last_seen_time")
 
     def __init__(self, hwnd: int, x1: float, x2: float, y: float) -> None:
         self.hwnd = hwnd
@@ -413,7 +185,6 @@ class WindowLedge:
         self.x2 = x2
         self.y = y
         self.last_seen_time = 0.0
-        self.snowmen: List[LedgeSnowman] = []
 
         width = max(10.0, x2 - x1)
         self.num_cols = max(4, int(width // self.COL_STEP) + 1)
@@ -421,38 +192,6 @@ class WindowLedge:
         # Snow accumulates slowly and naturally as falling snowflakes land on it!
         self.depths = [0.0] * self.num_cols
 
-    def update_snowmen(self, dt: float, drop_callback: Optional[Callable] = None) -> None:
-        """Update snowman animations, rolling snowballs, and spawning on this ledge."""
-        if not self.depths:
-            self.snowmen.clear()
-            return
-
-        avg_depth = sum(self.depths) / len(self.depths)
-        width = self.x2 - self.x1
-
-        # Spawn main Santa snowman if enough snow has accumulated
-        if width >= 160.0 and avg_depth >= 1.8:
-            if len(self.snowmen) == 0:
-                self.snowmen.append(
-                    LedgeSnowman(x=(self.x1 + self.x2) * 0.5, facing_right=True, has_hat=True, scale=1.0)
-                )
-
-        # Spawn buddy companion snowman if plenty of snow and wide window
-        if width >= 320.0 and avg_depth >= 3.2 and len(self.snowmen) == 1:
-            self.snowmen.append(
-                LedgeSnowman(x=self.snowmen[0].x - 45.0, facing_right=True, has_hat=False, scale=0.85)
-            )
-
-        # If snow melted or shed below 0.6px, snowmen dissolve
-        if avg_depth < 0.6 and self.snowmen:
-            self.snowmen.clear()
-            return
-
-        for sm in list(self.snowmen):
-            sm.update(
-                dt, self.x1, self.x2, self.y,
-                drop_callback=drop_callback, source_hwnd=self.hwnd
-            )
 
     def update_position(
         self,
@@ -487,9 +226,6 @@ class WindowLedge:
         new_w = max(10.0, new_x2 - new_x1)
         new_num_cols = max(4, int(new_w // self.COL_STEP) + 1)
 
-        # 1. Translate all snowmen with window movement
-        for sm in self.snowmen:
-            sm.x += dx
 
         # 2. Window movement inertia shedding:
         # Rapid dragging across desktop causes snow chunks and snowballs to tumble off the trailing edge!
@@ -559,19 +295,6 @@ class WindowLedge:
                             )
                             old_depths[c] = 0.0
 
-            # If a snowman lost ledge support due to resizing smaller:
-            retained_snowmen = []
-            for sm in self.snowmen:
-                if new_x1 + 10.0 <= sm.x <= new_x2 - 10.0:
-                    retained_snowmen.append(sm)
-                else:
-                    # Snowman tumbles down as a falling snowball!
-                    drop_callback(
-                        sm.x, old_y, 5.5,
-                        random.uniform(-15.0, 15.0), 30.0,
-                        is_snowball=True, source_hwnd=self.hwnd
-                    )
-            self.snowmen = retained_snowmen
 
         # 5. Map remaining old snow into new columns (newly extended sections stay strictly 0.0!)
         new_depths = [0.0] * new_num_cols
@@ -598,14 +321,7 @@ class WindowLedge:
                     random.uniform(-15.0, 15.0), random.uniform(30.0, 80.0),
                     is_snowball=(random.random() < 0.2), source_hwnd=self.hwnd
                 )
-        for sm in self.snowmen:
-            drop_callback(
-                sm.x, self.y, 5.5,
-                random.uniform(-10.0, 10.0), 35.0,
-                is_snowball=True, source_hwnd=self.hwnd
-            )
         self.depths.clear()
-        self.snowmen.clear()
 
     def get_surface_y(self, x: float) -> float:
         """Get top snow surface Y coordinate at horizontal position X."""
@@ -789,10 +505,6 @@ class WindowLedge:
 
             painter.drawPath(path)
 
-        # Render cute animated snowmen playing on top of this window ledge!
-        for sm in self.snowmen:
-            base_y = self.get_surface_y(sm.x)
-            sm.render(painter, base_y)
 
 
 class SnowOverlayWindow(QWidget):
@@ -1190,9 +902,6 @@ class SnowOverlayWindow(QWidget):
         # Sort ledges by top y coordinate ascending (higher windows first)
         ledges_sorted = sorted(self._window_ledges.values(), key=lambda l: l.y)
 
-        # Update snowmen on each window ledge
-        for ledge in ledges_sorted:
-            ledge.update_snowmen(dt, drop_callback=self._on_snow_dropped_from_ledge)
 
         # 1. Update falling snowflakes and handle collisions
         for flake in self._particles:

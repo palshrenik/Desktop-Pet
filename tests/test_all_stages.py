@@ -226,14 +226,12 @@ class TestDesktopPetStages(unittest.TestCase):
                 break
         self.assertGreater(max(lower_tab.depths), 0.0, "Cascade must deposit snow on lower tab!")
 
-        # 6. Snowman spawns on window ledge with enough snow and rolls snowball
-        snowman_tab = WindowLedge(hwnd=7003, x1=100.0, x2=500.0, y=250.0)
+        # 6. Real-time window ledge snow accumulation and boundary capping
+        test_tab = WindowLedge(hwnd=7003, x1=100.0, x2=500.0, y=250.0)
         for i in range(120):
-            snowman_tab.add_snow(100.0 + i * 3.0, 2.5)
-        snowman_tab.update_snowmen(dt=0.016)
-        self.assertGreaterEqual(len(snowman_tab.snowmen), 1)
-        self.assertTrue(snowman_tab.snowmen[0].has_hat)
-        self.assertTrue(snowman_tab.snowmen[0].rolling_snowball)
+            test_tab.add_snow(100.0 + i * 3.0, 2.5)
+        self.assertGreater(max(test_tab.depths), 1.0, "Window ledge should accumulate snow")
+        self.assertLessEqual(max(test_tab.depths), 11.0, "Snow depth should not exceed max ledge limit")
 
         overlay._on_tick()
         overlay.set_active(False)

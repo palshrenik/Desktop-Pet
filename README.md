@@ -40,9 +40,8 @@ Anyone can clone or download this repository and run it immediately:
   - Extending a window allows newly exposed sections to collect freshly falling snow slowly and naturally.
   - Shrinking or moving a window causes unsupported snow to tumble and cascade downwards.
 
-- **Multi-Tab Snow Cascading & Animated Snowmen**:
+- **Multi-Tab Snow Cascading**:
   - Moving windows shed snow chunks and rolling snowballs that cascade smoothly from upper tabs down onto lower tabs or the floor.
-  - Window ledges with accumulated snow spawn an animated companion snowman that rolls snowballs along the window frame.
 
 - **Continuous Operation & Laptop Lid Resume**:
   - Built-in single-instance mutex prevents duplicate processes.
