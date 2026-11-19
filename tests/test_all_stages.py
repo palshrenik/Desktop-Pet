@@ -55,7 +55,7 @@ class TestDesktopPetStages(unittest.TestCase):
         # Verify defaults
         self.assertTrue(self.settings.get("roaming_enabled"))
         self.assertEqual(self.settings.get("roam_mode"), "floor")
-        self.assertEqual(self.settings.get("pet_scale"), 0.50)
+        self.assertEqual(self.settings.get("pet_scale"), 0.32)
 
         # Update and save
         self.settings.set("movement_speed", 4.2)
@@ -184,9 +184,9 @@ class TestDesktopPetStages(unittest.TestCase):
         self.assertIsNotNone(pet_win.animation)
         self.assertIsNotNone(pet_win.interaction)
 
-        # Verify initial size matches 70x50 (compact 50% scale)
-        self.assertEqual(pet_win.width(), 70)
-        self.assertEqual(pet_win.height(), 50)
+        # Verify initial size matches 44x32 (micro 32% scale)
+        self.assertEqual(pet_win.width(), 44)
+        self.assertEqual(pet_win.height(), 32)
 
         # Reset position
         pet_win.reset_position()
@@ -195,7 +195,7 @@ class TestDesktopPetStages(unittest.TestCase):
         # Settings Dialog
         dialog = SettingsDialog(self.settings)
         self.assertEqual(dialog.slider_speed.value(), 25)
-        self.assertEqual(dialog.slider_scale.value(), 50)
+        self.assertEqual(dialog.slider_scale.value(), 32)
 
         # System Tray
         tray = SystemTray(self.settings)

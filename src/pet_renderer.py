@@ -98,8 +98,8 @@ class PetRenderer:
         Get scaled QPixmap for given state, frame index, orientation, and scale.
         If frame assets are missing, renders a procedural fallback pixmap.
         """
-        # Clamp scale to reasonable bounds (30% to 200%)
-        scale = max(0.3, min(2.0, round(scale, 2)))
+        # Clamp scale to reasonable bounds (20% to 200%)
+        scale = max(0.2, min(2.0, round(scale, 2)))
         frames = self._frames_right.get(state, []) if facing_right else self._frames_left.get(state, [])
 
         if frames:
@@ -126,7 +126,7 @@ class PetRenderer:
 
     def get_bounding_size(self, scale: float = 1.0) -> QSize:
         """Get the window bounding size for the pet at given scale."""
-        scale = max(0.3, min(2.0, scale))
+        scale = max(0.2, min(2.0, scale))
         return QSize(int(BASE_WIDTH * scale), int(BASE_HEIGHT * scale))
 
     def _render_procedural_fallback(

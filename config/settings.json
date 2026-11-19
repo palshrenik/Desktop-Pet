@@ -5,7 +5,7 @@
   "snow_intensity": 100,
   "movement_speed": 2.5,
   "always_on_top": true,
-  "pet_scale": 0.5,
+  "pet_scale": 0.32,
   "start_with_windows": false,
   "sound_enabled": true,
   "idle_sleep_timeout_sec": 25,
