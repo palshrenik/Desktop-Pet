@@ -62,7 +62,7 @@ class PetWindow(QWidget):
     def _apply_window_flags(self) -> None:
         """Apply Qt window flags based on settings."""
         flags = Qt.FramelessWindowHint | Qt.Tool | Qt.NoDropShadowWindowHint
-        if self.settings.get("always_on_top", True):
+        if self.settings.get("always_on_top", False):
             flags |= Qt.WindowStaysOnTopHint
 
         self.setWindowFlags(flags)
@@ -123,6 +123,9 @@ class PetWindow(QWidget):
         if WindowsIntegration.is_windows():
             hwnd = int(self.winId())
             WindowsIntegration.configure_pet_window(hwnd)
+            if not self.settings.get("always_on_top", False):
+                self.lower()
+                WindowsIntegration.send_to_desktop_level(hwnd)
 
     def _on_movement_position_changed(self, x: int, y: int) -> None:
         """Slot called when movement physics updates position."""

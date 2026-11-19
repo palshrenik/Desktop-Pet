@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import math
 import random
-from typing import List, Tuple
+from typing import List, Optional, Tuple, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .settings_manager import SettingsManager
 
 from PySide6.QtCore import QPointF, QRect, Qt, QTimer
 from PySide6.QtGui import (
@@ -96,17 +99,15 @@ class SnowOverlayWindow(QWidget):
     COL_STEP = 2      # Pixel width per snowbank column
     MAX_DEPTH = 16.0  # Max accumulated snow height in pixels
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        settings: Optional["SettingsManager"] = None,
+        parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
+        self.settings = settings
 
-        flags = (
-            Qt.FramelessWindowHint
-            | Qt.WindowStaysOnTopHint
-            | Qt.Tool
-            | Qt.WindowTransparentForInput
-            | Qt.NoDropShadowWindowHint
-        )
-        self.setWindowFlags(flags)
+        self.apply_window_flags()
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
@@ -160,11 +161,27 @@ class SnowOverlayWindow(QWidget):
         # Starts with zero snow so snow gathers slowly as flakes fall!
         self._snow_bank = [0.0] * self._num_cols
 
+    def apply_window_flags(self) -> None:
+        """Configure window flags based on always_on_top setting."""
+        flags = (
+            Qt.FramelessWindowHint
+            | Qt.Tool
+            | Qt.WindowTransparentForInput
+            | Qt.NoDropShadowWindowHint
+        )
+        if self.settings and self.settings.get("always_on_top", False):
+            flags |= Qt.WindowStaysOnTopHint
+
+        self.setWindowFlags(flags)
+
     def showEvent(self, event) -> None:
         super().showEvent(event)
         if WindowsIntegration.is_windows():
             hwnd = int(self.winId())
             WindowsIntegration.set_click_through(hwnd, transparent=True)
+            if not (self.settings and self.settings.get("always_on_top", False)):
+                self.lower()
+                WindowsIntegration.send_to_desktop_level(hwnd)
 
     def set_intensity(self, count: int) -> None:
         """Update particle count."""

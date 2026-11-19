@@ -4,7 +4,7 @@
   "snow_enabled": true,
   "snow_intensity": 140,
   "movement_speed": 2.5,
-  "always_on_top": true,
+  "always_on_top": false,
   "pet_scale": 0.32,
   "start_with_windows": false,
   "sound_enabled": true,

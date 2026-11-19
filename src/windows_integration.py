@@ -78,6 +78,27 @@ class WindowsIntegration:
             return (0, 0, 1920, 1080)
 
     @classmethod
+    def send_to_desktop_level(cls, hwnd: int) -> None:
+        """
+        Send window to the bottom of the Z-order (desktop level) so all open
+        applications, tabs, and folders stay in front of it.
+        """
+        if not cls.is_windows() or not hwnd:
+            return
+
+        try:
+            HWND_BOTTOM = 1
+            HWND_NOTOPMOST = -2
+            SWP_NOMOVE = 0x0002
+            SWP_NOSIZE = 0x0001
+            SWP_NOACTIVATE = 0x0010
+            user32 = ctypes.windll.user32
+            user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+        except Exception as e:
+            print(f"[WindowsIntegration] Error setting desktop level: {e}")
+
+    @classmethod
     def configure_pet_window(cls, hwnd: int) -> None:
         """
         Configure window extended style so the pet acts as a tool window

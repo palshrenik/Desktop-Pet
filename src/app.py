@@ -31,7 +31,7 @@ class DesktopPetApp(QObject):
         self.settings = SettingsManager()
 
         # 2. Snow overlay
-        self.snow_overlay = SnowOverlayWindow()
+        self.snow_overlay = SnowOverlayWindow(self.settings)
         if self.settings.get("snow_enabled", False):
             self.snow_overlay.set_intensity(int(self.settings.get("snow_intensity", 100)))
             self.snow_overlay.set_active(True)
@@ -106,6 +106,10 @@ class DesktopPetApp(QObject):
             self.snow_overlay.set_active(bool(value))
         elif key == "snow_intensity":
             self.snow_overlay.set_intensity(int(value))
+        elif key == "always_on_top":
+            if self.snow_overlay.isVisible():
+                self.snow_overlay.apply_window_flags()
+                self.snow_overlay.show()
 
     def toggle_roaming(self) -> None:
         """Invert roaming state and persist."""

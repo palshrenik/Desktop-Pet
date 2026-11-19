@@ -56,6 +56,7 @@ class TestDesktopPetStages(unittest.TestCase):
         self.assertTrue(self.settings.get("roaming_enabled"))
         self.assertEqual(self.settings.get("roam_mode"), "floor")
         self.assertEqual(self.settings.get("pet_scale"), 0.32)
+        self.assertFalse(self.settings.get("always_on_top"))
 
         # Update and save
         self.settings.set("movement_speed", 4.2)
