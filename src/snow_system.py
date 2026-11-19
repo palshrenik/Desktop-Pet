@@ -440,10 +440,9 @@ class SnowOverlayWindow(QWidget):
         ]
 
     def apply_window_flags(self) -> None:
-        """Configure window flags so overlay is transparent and click-through."""
+        """Configure window flags so overlay is at desktop level, transparent and click-through."""
         flags = (
             Qt.FramelessWindowHint
-            | Qt.WindowStaysOnTopHint
             | Qt.Tool
             | Qt.WindowTransparentForInput
             | Qt.NoDropShadowWindowHint
@@ -455,6 +454,8 @@ class SnowOverlayWindow(QWidget):
         if WindowsIntegration.is_windows():
             hwnd = int(self.winId())
             WindowsIntegration.set_click_through(hwnd, transparent=True)
+            self.lower()
+            WindowsIntegration.send_to_desktop_level(hwnd)
 
     def set_intensity(self, count: int) -> None:
         """Update particle count."""
@@ -659,6 +660,9 @@ class SnowOverlayWindow(QWidget):
         if self._scan_counter >= 30:
             self._scan_counter = 0
             self._update_window_ledges()
+            if WindowsIntegration.is_windows():
+                hwnd = int(self.winId())
+                WindowsIntegration.send_to_desktop_level(hwnd)
 
         # 1. Update falling snowflakes and handle collisions
         ledges_list = list(self._window_ledges.values())
