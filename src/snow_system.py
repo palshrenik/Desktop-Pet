@@ -156,9 +156,13 @@ class WindowLedge:
         old_x1 = self.x1
         old_x2 = self.x2
         old_y = self.y
-        old_depths = self.depths
+        old_depths = list(self.depths)
         old_num_cols = self.num_cols
-        old_w = old_x2 - old_x1
+
+        # Detect pure window translation (moving across desktop without resizing)
+        dx1 = new_x1 - old_x1
+        dx2 = new_x2 - old_x2
+        is_pure_move = (abs(dx1) > 0.4 and abs(dx1 - dx2) < 0.6)
 
         self.x1 = new_x1
         self.x2 = new_x2
@@ -167,10 +171,10 @@ class WindowLedge:
         new_w = max(10.0, new_x2 - new_x1)
         new_num_cols = max(4, int(new_w // self.COL_STEP) + 1)
 
-        # 1. Pure translation (window moved across desktop without changing width)
-        if abs(new_w - old_w) <= 3.0:
+        # 1. Pure translation: preserves exact snow distribution as window moves
+        if is_pure_move:
             if len(old_depths) == new_num_cols:
-                self.depths = list(old_depths)
+                self.depths = old_depths
             else:
                 self.depths = [
                     old_depths[min(i, len(old_depths) - 1)] if old_depths else 0.0
@@ -179,29 +183,31 @@ class WindowLedge:
             self.num_cols = new_num_cols
             return
 
-        # 2. Resizing: Detect lost area (window shrank) and drop unsupported snow!
-        if drop_callback:
-            # Check right overflow (window right border moved left)
-            if new_x2 < old_x2 - 3.0:
-                cols_kept = int((new_x2 - old_x1) // self.COL_STEP)
-                for c in range(max(0, cols_kept), old_num_cols):
-                    if c < len(old_depths) and old_depths[c] > 0.35:
+        # 2. Resizing: Detect any columns that lost ledge support and drop snow immediately!
+        # Works in real time even when making the window small slowly by 1 pixel!
+        if drop_callback and old_depths:
+            # Check right border shrank left: any column where px > new_x2 lost support!
+            if new_x2 < old_x2 - 0.2:
+                for c in range(old_num_cols):
+                    if c < len(old_depths) and old_depths[c] > 0.2:
                         px = old_x1 + c * float(self.COL_STEP)
-                        drop_callback(px, old_y, old_depths[c])
+                        if px > new_x2:
+                            drop_callback(px, old_y, old_depths[c])
+                            old_depths[c] = 0.0  # mark dropped so it never drops twice
 
-            # Check left overflow (window left border moved right)
-            if new_x1 > old_x1 + 3.0:
-                cols_lost_left = int((new_x1 - old_x1) // self.COL_STEP)
-                for c in range(min(old_num_cols, cols_lost_left)):
-                    if c < len(old_depths) and old_depths[c] > 0.35:
+            # Check left border shrank right: any column where px < new_x1 lost support!
+            if new_x1 > old_x1 + 0.2:
+                for c in range(old_num_cols):
+                    if c < len(old_depths) and old_depths[c] > 0.2:
                         px = old_x1 + c * float(self.COL_STEP)
-                        drop_callback(px, old_y, old_depths[c])
+                        if px < new_x1:
+                            drop_callback(px, old_y, old_depths[c])
+                            old_depths[c] = 0.0
 
-        # 3. Map old snow into new columns (newly extended sections stay strictly 0.0!)
+        # 3. Map remaining old snow into new columns (newly extended sections stay strictly 0.0!)
         new_depths = [0.0] * new_num_cols
         for i in range(new_num_cols):
             px = new_x1 + i * float(self.COL_STEP)
-            # Check if this px was inside old window boundaries
             if old_x1 <= px <= old_x2:
                 old_c = int((px - old_x1) // self.COL_STEP)
                 if 0 <= old_c < len(old_depths):
@@ -209,11 +215,6 @@ class WindowLedge:
             else:
                 # Newly extended section starts clean/bare (0.0) so it collects falling snow!
                 new_depths[i] = 0.0
-
-        # 4. Apply smooth corner tapers at outer window borders
-        for i in range(new_num_cols):
-            taper = min(1.0, min(i, new_num_cols - 1 - i) / 4.0)
-            new_depths[i] = min(new_depths[i], 6.8 * taper)
 
         self.num_cols = new_num_cols
         self.depths = new_depths
@@ -532,6 +533,23 @@ class SnowOverlayWindow(QWidget):
             self._window_ledges[h].shed_all_snow(self._on_snow_dropped_from_ledge)
             del self._window_ledges[h]
 
+    def _poll_tracked_ledges(self) -> None:
+        """Poll already tracked windows at full 60 FPS for instantaneous resize snowfall."""
+        if not self._window_ledges:
+            return
+        try:
+            screen = QGuiApplication.primaryScreen()
+            dpr = max(0.5, screen.devicePixelRatio() if screen else 1.5)
+        except Exception:
+            dpr = 1.5
+
+        WindowsIntegration.update_tracked_ledges(
+            self._window_ledges,
+            dpr,
+            drop_callback=self._on_snow_dropped_from_ledge,
+            current_time=self._elapsed_time,
+        )
+
     @staticmethod
     def _get_mound_height(dist_from_blade: float, peak_h: float) -> float:
         """Continuous C^1 smooth cubic ease profile for the pushed snow mound."""
@@ -633,9 +651,12 @@ class SnowOverlayWindow(QWidget):
         h = self.height()
         ground_y = self._get_ground_y()
 
-        # Update window ledges every ~0.3s (20 frames)
+        # 1. Update live positions of already tracked window ledges every frame at 60 FPS!
+        self._poll_tracked_ledges()
+
+        # 2. Enumerate full desktop periodically (~every 0.5s / 30 frames) to discover new windows
         self._scan_counter += 1
-        if self._scan_counter >= 20:
+        if self._scan_counter >= 30:
             self._scan_counter = 0
             self._update_window_ledges()
 

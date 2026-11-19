@@ -9,7 +9,7 @@ from ctypes import wintypes
 import os
 import sys
 import winreg
-from typing import List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 
 # Windows API Constants
@@ -30,6 +30,13 @@ class RECT(ctypes.Structure):
         ("top", wintypes.LONG),
         ("right", wintypes.LONG),
         ("bottom", wintypes.LONG),
+    ]
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [
+        ("x", wintypes.LONG),
+        ("y", wintypes.LONG),
     ]
 
 
@@ -163,6 +170,89 @@ class WindowsIntegration:
             return ledges
         except Exception:
             return []
+
+    @classmethod
+    def get_cursor_pos(cls, dpr: float = 1.0) -> Tuple[float, float]:
+        """Get mouse cursor screen position in scaled logical coordinates."""
+        if not cls.is_windows():
+            return (0.0, 0.0)
+        try:
+            pt = POINT()
+            ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+            safe_dpr = max(0.5, dpr)
+            return (pt.x / safe_dpr, pt.y / safe_dpr)
+        except Exception:
+            return (0.0, 0.0)
+
+    @classmethod
+    def is_left_button_down(cls) -> bool:
+        """Check if mouse left button is currently pressed/held down."""
+        if not cls.is_windows():
+            return False
+        try:
+            return bool(ctypes.windll.user32.GetAsyncKeyState(0x01) & 0x8000)
+        except Exception:
+            return False
+
+    @classmethod
+    def update_tracked_ledges(
+        cls,
+        ledges_dict: dict,
+        dpr: float,
+        drop_callback: Optional[Callable[[float, float, float], None]] = None,
+        current_time: float = 0.0,
+    ) -> None:
+        """
+        Poll already tracked windows at 60 FPS and update ledges instantly when resized.
+        Also tracks active mouse dragging so snow falls continuously while the user drags.
+        """
+        if not cls.is_windows() or not ledges_dict:
+            return
+
+        try:
+            user32 = ctypes.windll.user32
+            dwmapi = ctypes.windll.dwmapi
+            rect = RECT()
+            safe_dpr = max(0.5, dpr)
+
+            l_down = cls.is_left_button_down()
+            cur_x, cur_y = cls.get_cursor_pos(dpr)
+
+            for hwnd, ledge in list(ledges_dict.items()):
+                if not user32.IsWindow(hwnd) or not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+                    continue
+
+                hr = dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(RECT))
+                if hr != 0:
+                    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+
+                lx1 = rect.left / safe_dpr
+                ly = rect.top / safe_dpr
+                lx2 = rect.right / safe_dpr
+                ly2 = rect.bottom / safe_dpr
+                lw = lx2 - lx1
+                lh = ly2 - ly
+
+                if lw < 180 or lh < 120:
+                    continue
+
+                eff_x1 = lx1
+                eff_x2 = lx2
+                # If user is holding left click and dragging border inward:
+                if l_down and abs(cur_y - ly) < max(50.0, lh * 0.85):
+                    # Dragging right border inward
+                    if abs(cur_x - ledge.x2) < 30.0 or (cur_x < ledge.x2 and cur_x > ledge.x1 + 60.0):
+                        eff_x2 = min(lx2, cur_x)
+                    # Dragging left border inward
+                    elif abs(cur_x - ledge.x1) < 30.0 or (cur_x > ledge.x1 and cur_x < ledge.x2 - 60.0):
+                        eff_x1 = max(lx1, cur_x)
+
+                # Check if position or size changed: update live!
+                if abs(eff_x1 - ledge.x1) > 0.4 or abs(eff_x2 - ledge.x2) > 0.4 or abs(ly - ledge.y) > 0.4:
+                    ledge.update_position(eff_x1, eff_x2, ly, drop_callback=drop_callback)
+                    ledge.last_seen_time = current_time
+        except Exception:
+            pass
 
     @classmethod
     def send_to_desktop_level(cls, hwnd: int) -> None:

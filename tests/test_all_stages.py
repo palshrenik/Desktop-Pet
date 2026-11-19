@@ -199,12 +199,16 @@ class TestDesktopPetStages(unittest.TestCase):
         # Newly extended section is bare (0.0)
         self.assertEqual(ledge.get_surface_y(550.0), 150.0)
 
-        # 4. Shrinking window drops snow chunks
-        dropped = []
-        def on_drop(x, y, d):
-            dropped.append((x, y, d))
-        ledge.update_position(new_x1=200.0, new_x2=230.0, new_y=150.0, drop_callback=on_drop)
-        self.assertGreater(len(dropped), 0)
+        # 4. Shrinking window drops snow chunks (even when resizing slowly by 1px steps)
+        slow_ledge = WindowLedge(hwnd=9999, x1=100.0, x2=300.0, y=200.0)
+        for _ in range(6):
+            slow_ledge.add_snow(290.0, 0.22)
+        slow_dropped = []
+        def on_slow_drop(x, y, d):
+            slow_dropped.append((x, y, d))
+        for s in range(1, 20):
+            slow_ledge.update_position(100.0, 300.0 - s * 1.0, 200.0, drop_callback=on_slow_drop)
+        self.assertGreater(len(slow_dropped), 0)
 
         overlay._on_tick()
         overlay.set_active(False)
