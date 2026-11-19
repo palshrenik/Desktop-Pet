@@ -143,12 +143,17 @@ class WindowsIntegration:
                 lw = lx2 - lx1
                 lh = ly2 - ly
 
+                scr_w = float(user32.GetSystemMetrics(0)) / safe_dpr
+                scr_h = float(user32.GetSystemMetrics(1)) / safe_dpr
+
                 # Must be an application window in the desktop area (not full-screen, not tiny)
-                if lw < 220 or lh < 140:
+                if lw < 180 or lh < 120:
                     return True
-                if lx1 <= 2 and ly <= 2 and lw >= 1270:
+                # Maximized or full-screen window: covers desktop, ignore top ledge
+                if lx1 <= 4 and ly <= 4 and lw >= scr_w - 20:
                     return True
-                if ly < 10 or ly > 700 or lx2 < 0 or lx1 > 1280:
+                # Window completely outside viewable screen area
+                if ly < 5 or ly > scr_h - 60 or lx2 < 0 or lx1 > scr_w:
                     return True
 
                 ledges.append((hwnd, lx1, lx2, ly))

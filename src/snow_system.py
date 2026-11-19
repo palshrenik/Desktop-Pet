@@ -118,7 +118,8 @@ class WindowLedge:
     Represents the top horizontal ledge of an open desktop application/tab window.
     Supports dynamic resizing:
     - Shrinking the window causes unsupported snow to tumble and fall to the ground.
-    - Extending the window allows the new section to start collecting freshly falling snow.
+    - Extending the window keeps the new section clean/bare (0.0 depth) so it collects
+      falling snow slowly and naturally as snowflakes land.
     - Moving the window translates the snow layer along with it.
     """
 
@@ -135,12 +136,9 @@ class WindowLedge:
 
         width = max(10.0, x2 - x1)
         self.num_cols = max(4, int(width // self.COL_STEP) + 1)
-        # Gentle initial dusting of snow along the top frame (2.5 to 5.0 px)
-        self.depths = [
-            (3.2 + 1.2 * math.sin(i * 0.22) + 0.6 * math.cos(i * 0.45))
-            * min(1.0, min(i, self.num_cols - 1 - i) / 4.0)
-            for i in range(self.num_cols)
-        ]
+        # Every window top ledge starts completely clean (0.0 depth everywhere)
+        # Snow accumulates slowly and naturally as falling snowflakes land on it!
+        self.depths = [0.0] * self.num_cols
 
     def update_position(
         self,
@@ -151,8 +149,9 @@ class WindowLedge:
     ) -> None:
         """
         Update window position when moved or resized.
-        - If resized smaller: triggers physical snowfall for snow that lost ledge support.
-        - If extended wider: extends ledge with fresh clean section to start collecting snow.
+        - If moved without resizing: preserves exact snow distribution.
+        - If resized smaller: drops unsupported snow chunks that fall to the ground.
+        - If extended wider: new sections start completely clean (0.0 depth) so snow accumulates slowly.
         """
         old_x1 = self.x1
         old_x2 = self.x2
@@ -168,13 +167,25 @@ class WindowLedge:
         new_w = max(10.0, new_x2 - new_x1)
         new_num_cols = max(4, int(new_w // self.COL_STEP) + 1)
 
-        # 1. Detect if the window shrank (lost ledge area): drop unsupported snow!
-        if drop_callback and (new_w < old_w - 3.0 or new_x1 > old_x1 + 3.0 or new_x2 < old_x2 - 3.0):
+        # 1. Pure translation (window moved across desktop without changing width)
+        if abs(new_w - old_w) <= 3.0:
+            if len(old_depths) == new_num_cols:
+                self.depths = list(old_depths)
+            else:
+                self.depths = [
+                    old_depths[min(i, len(old_depths) - 1)] if old_depths else 0.0
+                    for i in range(new_num_cols)
+                ]
+            self.num_cols = new_num_cols
+            return
+
+        # 2. Resizing: Detect lost area (window shrank) and drop unsupported snow!
+        if drop_callback:
             # Check right overflow (window right border moved left)
             if new_x2 < old_x2 - 3.0:
                 cols_kept = int((new_x2 - old_x1) // self.COL_STEP)
                 for c in range(max(0, cols_kept), old_num_cols):
-                    if c < len(old_depths) and old_depths[c] > 0.6:
+                    if c < len(old_depths) and old_depths[c] > 0.35:
                         px = old_x1 + c * float(self.COL_STEP)
                         drop_callback(px, old_y, old_depths[c])
 
@@ -182,23 +193,24 @@ class WindowLedge:
             if new_x1 > old_x1 + 3.0:
                 cols_lost_left = int((new_x1 - old_x1) // self.COL_STEP)
                 for c in range(min(old_num_cols, cols_lost_left)):
-                    if c < len(old_depths) and old_depths[c] > 0.6:
+                    if c < len(old_depths) and old_depths[c] > 0.35:
                         px = old_x1 + c * float(self.COL_STEP)
                         drop_callback(px, old_y, old_depths[c])
 
-        # 2. Rebuild depths array to match exact new window width
+        # 3. Map old snow into new columns (newly extended sections stay strictly 0.0!)
         new_depths = [0.0] * new_num_cols
         for i in range(new_num_cols):
             px = new_x1 + i * float(self.COL_STEP)
-            # Map px back into old columns to preserve existing snow on the window
-            old_c = int((px - old_x1) // self.COL_STEP)
-            if 0 <= old_c < len(old_depths):
-                new_depths[i] = old_depths[old_c]
+            # Check if this px was inside old window boundaries
+            if old_x1 <= px <= old_x2:
+                old_c = int((px - old_x1) // self.COL_STEP)
+                if 0 <= old_c < len(old_depths):
+                    new_depths[i] = old_depths[old_c]
             else:
                 # Newly extended section starts clean/bare (0.0) so it collects falling snow!
                 new_depths[i] = 0.0
 
-        # 3. Apply smooth corner tapers at the left and right window edges
+        # 4. Apply smooth corner tapers at outer window borders
         for i in range(new_num_cols):
             taper = min(1.0, min(i, new_num_cols - 1 - i) / 4.0)
             new_depths[i] = min(new_depths[i], 6.8 * taper)
@@ -209,7 +221,7 @@ class WindowLedge:
     def shed_all_snow(self, drop_callback: Callable[[float, float, float], None]) -> None:
         """Called when a window is closed or minimized: all remaining snow falls down."""
         for c in range(self.num_cols):
-            if c < len(self.depths) and self.depths[c] > 0.6:
+            if c < len(self.depths) and self.depths[c] > 0.35:
                 px = self.x1 + c * float(self.COL_STEP)
                 drop_callback(px, self.y, self.depths[c])
         self.depths.clear()
@@ -229,52 +241,54 @@ class WindowLedge:
         rel_x = x - self.x1
         col = max(0, min(self.num_cols - 1, int(rel_x // self.COL_STEP)))
         max_h = 6.8
-        taper = min(1.0, min(col, self.num_cols - 1 - col) / 4.0)
-        target_max = max_h * taper
 
-        if self.depths[col] < target_max:
-            self.depths[col] = min(target_max, self.depths[col] + amount)
-            # Powder diffusion to adjacent ledge columns
-            if col > 0 and self.depths[col] - self.depths[col - 1] > 0.7:
-                flow = (self.depths[col] - self.depths[col - 1]) * 0.15
-                self.depths[col] -= flow
-                self.depths[col - 1] += flow
-            if col < self.num_cols - 1 and self.depths[col] - self.depths[col + 1] > 0.7:
-                flow = (self.depths[col] - self.depths[col + 1]) * 0.15
-                self.depths[col] -= flow
-                self.depths[col + 1] += flow
+        # Distribute snow smoothly across adjacent columns (organic footprint)
+        for dc, w_ratio in ((-1, 0.25), (0, 0.50), (1, 0.25)):
+            tc = col + dc
+            if 0 <= tc < self.num_cols:
+                tc_taper = min(1.0, min(tc, self.num_cols - 1 - tc) / 4.0)
+                tc_max = max_h * tc_taper
+                if self.depths[tc] < tc_max:
+                    self.depths[tc] = min(tc_max, self.depths[tc] + amount * w_ratio)
+
+        # Powder diffusion to smooth out any sharp steps
+        if col > 0 and self.depths[col] - self.depths[col - 1] > 0.6:
+            flow = (self.depths[col] - self.depths[col - 1]) * 0.15
+            self.depths[col] -= flow
+            self.depths[col - 1] += flow
+        if col < self.num_cols - 1 and self.depths[col] - self.depths[col + 1] > 0.6:
+            flow = (self.depths[col] - self.depths[col + 1]) * 0.15
+            self.depths[col] -= flow
+            self.depths[col + 1] += flow
 
     def render(self, painter: QPainter) -> None:
-        """Render soft, elegant snow capping resting precisely on the window top."""
-        if not self.depths or self.num_cols < 2:
+        """
+        Render soft, elegant snow capping resting precisely on the window top.
+        Only renders contiguous sections where snow has actually gathered (depth > 0.1).
+        Bare/newly extended glass has no lines or sudden pops!
+        """
+        if not self.depths or self.num_cols < 2 or max(self.depths) < 0.2:
             return
 
-        pts: List[QPointF] = []
+        # Find contiguous segments where snow is present
+        segments: List[Tuple[int, int]] = []
+        in_seg = False
+        start_idx = 0
+
         for i in range(self.num_cols):
-            # Strictly clamp X so snow never extends beyond window borders!
-            px = min(self.x2, max(self.x1, self.x1 + i * float(self.COL_STEP)))
-            py = self.y - self.depths[i]
-            pts.append(QPointF(px, py))
+            if self.depths[i] > 0.1:
+                if not in_seg:
+                    in_seg = True
+                    start_idx = i
+            else:
+                if in_seg:
+                    in_seg = False
+                    segments.append((start_idx, i - 1))
+        if in_seg:
+            segments.append((start_idx, self.num_cols - 1))
 
-        if len(pts) < 2:
+        if not segments:
             return
-
-        pts[0].setX(self.x1)
-        pts[-1].setX(self.x2)
-
-        path = QPainterPath()
-        path.moveTo(self.x1, self.y + 1.0)
-        path.lineTo(pts[0].x(), pts[0].y())
-
-        for i in range(len(pts) - 1):
-            p0 = pts[i]
-            p1 = pts[i + 1]
-            mid = QPointF((p0.x() + p1.x()) * 0.5, (p0.y() + p1.y()) * 0.5)
-            path.quadTo(p0, mid)
-
-        path.lineTo(self.x2, pts[-1].y())
-        path.lineTo(self.x2, self.y + 1.0)
-        path.closeSubpath()
 
         # Rich white-blue snow gradient
         grad = QLinearGradient(self.x1, self.y - 7.0, self.x1, self.y + 1.0)
@@ -282,9 +296,51 @@ class WindowLedge:
         grad.setColorAt(0.5, QColor(246, 251, 255, 245))
         grad.setColorAt(1.0, QColor(220, 238, 252, 220))
 
-        painter.setPen(QPen(QColor(255, 255, 255, 250), 1.2))
+        painter.setPen(QPen(QColor(255, 255, 255, 240), 1.0))
         painter.setBrush(QBrush(grad))
-        painter.drawPath(path)
+
+        for s, e in segments:
+            pts: List[QPointF] = []
+            # Start transition: blend smoothly to y level if starting away from window corner
+            if s > 0:
+                sx = max(self.x1, self.x1 + (s - 0.6) * float(self.COL_STEP))
+                pts.append(QPointF(sx, self.y))
+            else:
+                pts.append(QPointF(self.x1, self.y - self.depths[0]))
+
+            for i in range(s, e + 1):
+                px = min(self.x2, max(self.x1, self.x1 + i * float(self.COL_STEP)))
+                py = self.y - self.depths[i]
+                pts.append(QPointF(px, py))
+
+            # End transition: blend smoothly to y level if ending before window corner
+            if e < self.num_cols - 1:
+                ex = min(self.x2, self.x1 + (e + 0.6) * float(self.COL_STEP))
+                pts.append(QPointF(ex, self.y))
+            else:
+                pts.append(QPointF(self.x2, self.y - self.depths[-1]))
+
+            if len(pts) < 2:
+                continue
+
+            path = QPainterPath()
+            first_pt = pts[0]
+            last_pt = pts[-1]
+
+            path.moveTo(first_pt.x(), self.y + 0.5)
+            path.lineTo(first_pt)
+
+            for idx in range(len(pts) - 1):
+                p0 = pts[idx]
+                p1 = pts[idx + 1]
+                mid = QPointF((p0.x() + p1.x()) * 0.5, (p0.y() + p1.y()) * 0.5)
+                path.quadTo(p0, mid)
+
+            path.lineTo(last_pt)
+            path.lineTo(last_pt.x(), self.y + 0.5)
+            path.closeSubpath()
+
+            painter.drawPath(path)
 
 
 class SnowOverlayWindow(QWidget):
@@ -465,8 +521,12 @@ class SnowOverlayWindow(QWidget):
                 ledge.last_seen_time = self._elapsed_time
                 self._window_ledges[hwnd] = ledge
 
-        # Closed or minimized windows: shed their snow to fall to the floor!
-        to_del = [h for h in self._window_ledges if h not in current_hwnds]
+        # Closed or minimized windows: shed their snow after a brief grace period (0.8s)
+        # to prevent momentary drops during live dragging or title bar resizing
+        to_del = [
+            h for h, ledge in self._window_ledges.items()
+            if h not in current_hwnds and (self._elapsed_time - ledge.last_seen_time > 0.8)
+        ]
         for h in to_del:
             self._window_ledges[h].shed_all_snow(self._on_snow_dropped_from_ledge)
             del self._window_ledges[h]

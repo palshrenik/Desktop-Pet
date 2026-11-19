@@ -179,6 +179,33 @@ class TestDesktopPetStages(unittest.TestCase):
         ground_y = overlay._get_ground_y()
         overlay.plow_snow(pet_x=100, pet_y=ground_y - 32, pet_w=44, pet_h=32, facing_right=True)
 
+        # Stage 5.1: WindowLedge physics & gradual accumulation
+        from src.snow_system import WindowLedge
+        ledge = WindowLedge(hwnd=12345, x1=200.0, x2=400.0, y=150.0)
+        # 1. New ledge starts clean (0.0 depth everywhere)
+        self.assertEqual(max(ledge.depths), 0.0)
+
+        # 2. Snow accumulates gradually as flakes land
+        for _ in range(6):
+            ledge.add_snow(250.0, 0.22)
+        self.assertGreater(max(ledge.depths), 0.35)
+        self.assertLess(max(ledge.depths), 2.0)  # Gathers slowly, not popping in
+
+        # 3. Extending window wider: new section stays strictly 0.0!
+        prev_depth_mid = ledge.get_surface_y(250.0)
+        ledge.update_position(new_x1=200.0, new_x2=600.0, new_y=150.0)
+        # Old snow preserved
+        self.assertEqual(ledge.get_surface_y(250.0), prev_depth_mid)
+        # Newly extended section is bare (0.0)
+        self.assertEqual(ledge.get_surface_y(550.0), 150.0)
+
+        # 4. Shrinking window drops snow chunks
+        dropped = []
+        def on_drop(x, y, d):
+            dropped.append((x, y, d))
+        ledge.update_position(new_x1=200.0, new_x2=230.0, new_y=150.0, drop_callback=on_drop)
+        self.assertGreater(len(dropped), 0)
+
         overlay._on_tick()
         overlay.set_active(False)
         self.assertEqual(len(overlay._particles), 0)
