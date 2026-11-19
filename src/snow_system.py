@@ -1,16 +1,20 @@
 """Snowfall Particle System & Interactive Snow Plowing for Desktop Pet.
 Features realistic falling ice crystals, natural ground snow accumulation,
-interactive bulldozer plowing with silky-smooth mounds, and authentic snow
-accumulation on the top frame of open tab/application windows!
-Strictly collects only on the top ledge with zero snow flying through or
-accumulating in the middle of windows. Completely click-through.
+interactive bulldozer plowing with silky-smooth mounds, and authentic dynamic snow
+accumulation on open application/tab window tops!
+- Resizing a window smaller causes unsupported snow to tumble and fall naturally to the floor.
+- Extending a window wider allows the newly extended section to start collecting freshly falling snow.
+- Moving/dragging a window carries its snow smoothly along with it.
+- Minimizing/closing a window sheds all its snow to fall down to the ground.
+- Strictly collects only on the top frame ledge with zero snow inside the window.
+- Completely click-through.
 """
 
 from __future__ import annotations
 
 import math
 import random
-from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .settings_manager import SettingsManager
@@ -45,7 +49,7 @@ class Snowflake:
         self.x = random.uniform(0, max(100, screen_w))
         self.y = random.uniform(-40, -5) if spawn_at_top else random.uniform(0, max(100, screen_h))
         self.radius = random.uniform(1.0, 2.2)
-        self.speed_y = random.uniform(32.0, 85.0)  # pixels per second
+        self.speed_y = random.uniform(32.0, 85.0)
         self.drift_speed = random.uniform(0.9, 2.4)
         self.sway_offset = random.uniform(0, math.pi * 2)
         self.alpha = int(random.uniform(170, 245))
@@ -88,10 +92,34 @@ class SnowSprayParticle:
         return True
 
 
+class FallingSnowChunk:
+    """Snow that tumbled off a window ledge when the window was resized smaller or closed."""
+
+    __slots__ = ("x", "y", "vx", "vy", "radius", "alpha")
+
+    def __init__(self, x: float, y: float, depth: float) -> None:
+        self.x = x + random.uniform(-1.5, 1.5)
+        self.y = y + random.uniform(0.0, 2.0)
+        self.vx = random.uniform(-12.0, 12.0)
+        self.vy = random.uniform(50.0, 110.0)  # downward velocity
+        self.radius = max(1.0, min(2.6, depth * 0.45))
+        self.alpha = 240
+
+    def update(self, dt: float, ground_y: float) -> bool:
+        """Update falling physics with gravity; returns False when reaching ground."""
+        self.vy += 240.0 * dt
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        return self.y < ground_y
+
+
 class WindowLedge:
     """
     Represents the top horizontal ledge of an open desktop application/tab window.
-    Collects snow exclusively on its upper border/frame with zero snow inside the window.
+    Supports dynamic resizing:
+    - Shrinking the window causes unsupported snow to tumble and fall to the ground.
+    - Extending the window allows the new section to start collecting freshly falling snow.
+    - Moving the window translates the snow layer along with it.
     """
 
     COL_STEP = 3  # 3 pixels per ledge column for smooth rendering
@@ -114,11 +142,77 @@ class WindowLedge:
             for i in range(self.num_cols)
         ]
 
-    def update_position(self, x1: float, x2: float, y: float) -> None:
-        """Update window position when moved or resized."""
-        self.x1 = x1
-        self.x2 = x2
-        self.y = y
+    def update_position(
+        self,
+        new_x1: float,
+        new_x2: float,
+        new_y: float,
+        drop_callback: Optional[Callable[[float, float, float], None]] = None
+    ) -> None:
+        """
+        Update window position when moved or resized.
+        - If resized smaller: triggers physical snowfall for snow that lost ledge support.
+        - If extended wider: extends ledge with fresh clean section to start collecting snow.
+        """
+        old_x1 = self.x1
+        old_x2 = self.x2
+        old_y = self.y
+        old_depths = self.depths
+        old_num_cols = self.num_cols
+        old_w = old_x2 - old_x1
+
+        self.x1 = new_x1
+        self.x2 = new_x2
+        self.y = new_y
+
+        new_w = max(10.0, new_x2 - new_x1)
+        new_num_cols = max(4, int(new_w // self.COL_STEP) + 1)
+
+        # 1. Detect if the window shrank (lost ledge area): drop unsupported snow!
+        if drop_callback and (new_w < old_w - 3.0 or new_x1 > old_x1 + 3.0 or new_x2 < old_x2 - 3.0):
+            # Check right overflow (window right border moved left)
+            if new_x2 < old_x2 - 3.0:
+                cols_kept = int((new_x2 - old_x1) // self.COL_STEP)
+                for c in range(max(0, cols_kept), old_num_cols):
+                    if c < len(old_depths) and old_depths[c] > 0.6:
+                        px = old_x1 + c * float(self.COL_STEP)
+                        drop_callback(px, old_y, old_depths[c])
+
+            # Check left overflow (window left border moved right)
+            if new_x1 > old_x1 + 3.0:
+                cols_lost_left = int((new_x1 - old_x1) // self.COL_STEP)
+                for c in range(min(old_num_cols, cols_lost_left)):
+                    if c < len(old_depths) and old_depths[c] > 0.6:
+                        px = old_x1 + c * float(self.COL_STEP)
+                        drop_callback(px, old_y, old_depths[c])
+
+        # 2. Rebuild depths array to match exact new window width
+        new_depths = [0.0] * new_num_cols
+        for i in range(new_num_cols):
+            px = new_x1 + i * float(self.COL_STEP)
+            # Map px back into old columns to preserve existing snow on the window
+            old_c = int((px - old_x1) // self.COL_STEP)
+            if 0 <= old_c < len(old_depths):
+                new_depths[i] = old_depths[old_c]
+            else:
+                # Newly extended section starts clean/bare (0.0) so it collects falling snow!
+                new_depths[i] = 0.0
+
+        # 3. Apply smooth corner tapers at the left and right window edges
+        for i in range(new_num_cols):
+            taper = min(1.0, min(i, new_num_cols - 1 - i) / 4.0)
+            new_depths[i] = min(new_depths[i], 6.8 * taper)
+
+        self.num_cols = new_num_cols
+        self.depths = new_depths
+
+    def shed_all_snow(self, drop_callback: Callable[[float, float, float], None]) -> None:
+        """Called when a window is closed or minimized: all remaining snow falls down."""
+        for c in range(self.num_cols):
+            if c < len(self.depths) and self.depths[c] > 0.6:
+                px = self.x1 + c * float(self.COL_STEP)
+                drop_callback(px, self.y, self.depths[c])
+        self.depths.clear()
 
     def get_surface_y(self, x: float) -> float:
         """Get top snow surface Y coordinate at horizontal position X."""
@@ -157,14 +251,16 @@ class WindowLedge:
 
         pts: List[QPointF] = []
         for i in range(self.num_cols):
-            px = self.x1 + i * float(self.COL_STEP)
+            # Strictly clamp X so snow never extends beyond window borders!
+            px = min(self.x2, max(self.x1, self.x1 + i * float(self.COL_STEP)))
             py = self.y - self.depths[i]
             pts.append(QPointF(px, py))
-        if pts and pts[-1].x() < self.x2:
-            pts.append(QPointF(self.x2, self.y - self.depths[-1]))
 
         if len(pts) < 2:
             return
+
+        pts[0].setX(self.x1)
+        pts[-1].setX(self.x2)
 
         path = QPainterPath()
         path.moveTo(self.x1, self.y + 1.0)
@@ -216,6 +312,7 @@ class SnowOverlayWindow(QWidget):
 
         self._particles: List[Snowflake] = []
         self._spray_particles: List[SnowSprayParticle] = []
+        self._falling_chunks: List[FallingSnowChunk] = []
         self._snow_bank: List[float] = []
         self._num_cols: int = 0
         self._intensity: int = 150
@@ -336,8 +433,14 @@ class SnowOverlayWindow(QWidget):
             self.hide()
             self._particles.clear()
             self._spray_particles.clear()
+            self._falling_chunks.clear()
             self._window_ledges.clear()
             self.update()
+
+    def _on_snow_dropped_from_ledge(self, px: float, py: float, depth: float) -> None:
+        """Callback when snow loses its window ledge support: spawns falling snow chunks."""
+        if len(self._falling_chunks) < 120:
+            self._falling_chunks.append(FallingSnowChunk(px, py, depth))
 
     def _update_window_ledges(self) -> None:
         """Scan active desktop application windows and update their top ledges."""
@@ -353,16 +456,19 @@ class SnowOverlayWindow(QWidget):
         for hwnd, x1, x2, y in raw_ledges:
             current_hwnds.add(hwnd)
             if hwnd in self._window_ledges:
-                self._window_ledges[hwnd].update_position(x1, x2, y)
+                self._window_ledges[hwnd].update_position(
+                    x1, x2, y, drop_callback=self._on_snow_dropped_from_ledge
+                )
                 self._window_ledges[hwnd].last_seen_time = self._elapsed_time
             else:
                 ledge = WindowLedge(hwnd, x1, x2, y)
                 ledge.last_seen_time = self._elapsed_time
                 self._window_ledges[hwnd] = ledge
 
-        # Remove closed/minimized windows
+        # Closed or minimized windows: shed their snow to fall to the floor!
         to_del = [h for h in self._window_ledges if h not in current_hwnds]
         for h in to_del:
+            self._window_ledges[h].shed_all_snow(self._on_snow_dropped_from_ledge)
             del self._window_ledges[h]
 
     @staticmethod
@@ -512,7 +618,19 @@ class SnowOverlayWindow(QWidget):
             elif flake.y > h + 10:
                 flake.reset(w, h, spawn_at_top=True)
 
-        # 2. Continuous ground powder diffusion
+        # 2. Update falling snow chunks from resized window ledges
+        alive_chunks: List[FallingSnowChunk] = []
+        for chunk in self._falling_chunks:
+            if chunk.update(dt, ground_y):
+                alive_chunks.append(chunk)
+            else:
+                # Landed on ground snowbank!
+                col = int(chunk.x) // self.COL_STEP
+                if 0 <= col < self._num_cols:
+                    self._snow_bank[col] = min(self.MAX_DEPTH, self._snow_bank[col] + 0.35)
+        self._falling_chunks = alive_chunks
+
+        # 3. Continuous ground powder diffusion
         for col in range(1, self._num_cols - 1):
             diff_left = self._snow_bank[col] - self._snow_bank[col - 1]
             if diff_left > 0.8:
@@ -525,7 +643,7 @@ class SnowOverlayWindow(QWidget):
                 self._snow_bank[col] -= flow
                 self._snow_bank[col + 1] += flow
 
-        # 3. Update plowed spray particles
+        # 4. Update plowed spray particles
         alive_sprays: List[SnowSprayParticle] = []
         for spray in self._spray_particles:
             if spray.update(dt):
@@ -539,8 +657,9 @@ class SnowOverlayWindow(QWidget):
         Render realistic winter snowfall, window ledge snow, and ground snowdrifts:
         - Layer 1: Ground snowbanks along the taskbar / floor
         - Layer 2: Soft snow capping on the top frame of open tab/application windows
-        - Layer 3: Falling ice crystal particles
-        - Layer 4: Plow spray particles
+        - Layer 3: Falling snow chunks (shed from resized window ledges)
+        - Layer 4: Falling ice crystal particles
+        - Layer 5: Plow spray particles
         """
         if not self._is_active:
             return
@@ -616,12 +735,21 @@ class SnowOverlayWindow(QWidget):
                         painter.drawLine(int(gx), int(gy - 2), int(gx), int(gy + 2))
             painter.setPen(Qt.NoPen)
 
-        # 2. Draw Snow on Top of Open Window Ledges (Strictly on upper frame)
+        # 2. Draw Snow on Top of Open Window Ledges (Strictly clamped to window frame)
         for ledge in self._window_ledges.values():
             ledge.render(painter)
 
-        # 3. Draw Falling Ice Particles
-        painter.setPen(Qt.NoPen)
+        # 3. Draw Falling Snow Chunks (shed from resized/closed windows)
+        for chunk in self._falling_chunks:
+            color = QColor(255, 255, 255, chunk.alpha)
+            painter.setBrush(QBrush(color))
+            painter.drawEllipse(
+                QPointF(chunk.x, chunk.y),
+                chunk.radius,
+                chunk.radius
+            )
+
+        # 4. Draw Falling Ice Particles
         for flake in self._particles:
             color = QColor(245, 250, 255, flake.alpha)
             painter.setBrush(QBrush(color))
@@ -631,7 +759,7 @@ class SnowOverlayWindow(QWidget):
                 flake.radius
             )
 
-        # 4. Draw Plowed Snow Spray Particles
+        # 5. Draw Plowed Snow Spray Particles
         for spray in self._spray_particles:
             color = QColor(255, 255, 255, spray.alpha)
             painter.setBrush(QBrush(color))
