@@ -27,11 +27,11 @@ class Snowflake:
     def reset(self, screen_w: int, screen_h: int, spawn_at_top: bool = False) -> None:
         self.x = random.uniform(0, max(100, screen_w))
         self.y = random.uniform(-40, -5) if spawn_at_top else random.uniform(0, max(100, screen_h))
-        self.radius = random.uniform(1.2, 3.8)
-        self.speed_y = random.uniform(30.0, 95.0)  # pixels per second
+        self.radius = random.uniform(2.0, 4.8)
+        self.speed_y = random.uniform(35.0, 110.0)  # pixels per second
         self.drift_speed = random.uniform(0.8, 2.2)
         self.sway_offset = random.uniform(0, math.pi * 2)
-        self.alpha = int(random.uniform(140, 240))
+        self.alpha = int(random.uniform(180, 255))
 
     def update(self, dt: float, screen_w: int, screen_h: int, time_sec: float) -> None:
         # Fall downward
@@ -86,6 +86,17 @@ class SnowOverlayWindow(QWidget):
 
     def _update_geometry(self) -> None:
         """Cover total virtual desktop geometry."""
+        try:
+            from PySide6.QtGui import QGuiApplication
+            screen = QGuiApplication.primaryScreen()
+            if screen is not None:
+                geom = screen.geometry()
+                if geom.isValid() and geom.width() > 0 and geom.height() > 0:
+                    self.setGeometry(geom)
+                    return
+        except Exception:
+            pass
+
         work_area = WindowsIntegration.get_desktop_work_area()
         x, y, w, h = work_area
         self.setGeometry(QRect(x, y, w, h))

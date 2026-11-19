@@ -1,8 +1,8 @@
 {
   "roaming_enabled": true,
   "roam_mode": "floor",
-  "snow_enabled": false,
-  "snow_intensity": 100,
+  "snow_enabled": true,
+  "snow_intensity": 140,
   "movement_speed": 2.5,
   "always_on_top": true,
   "pet_scale": 0.32,

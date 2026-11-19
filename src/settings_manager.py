@@ -16,7 +16,7 @@ from PySide6.QtCore import QObject, Signal
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "roaming_enabled": True,
     "roam_mode": "floor",             # "floor" or "screen"
-    "snow_enabled": False,
+    "snow_enabled": True,
     "snow_intensity": 100,            # number of flakes: 30 (light) to 300 (heavy)
     "movement_speed": 2.5,            # pixels per tick (1.0 to 6.0)
     "always_on_top": True,

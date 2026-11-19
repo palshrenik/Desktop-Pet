@@ -59,14 +59,14 @@ class TestDesktopPetStages(unittest.TestCase):
 
         # Update and save
         self.settings.set("movement_speed", 4.2)
-        self.settings.set("snow_enabled", True)
+        self.settings.set("snow_enabled", False)
         self.assertEqual(self.settings.get("movement_speed"), 4.2)
-        self.assertTrue(self.settings.get("snow_enabled"))
+        self.assertFalse(self.settings.get("snow_enabled"))
 
         # Reload from disk
         new_manager = SettingsManager(config_path=self.temp_config)
         self.assertEqual(new_manager.get("movement_speed"), 4.2)
-        self.assertTrue(new_manager.get("snow_enabled"))
+        self.assertFalse(new_manager.get("snow_enabled"))
 
         # Reset to defaults
         new_manager.reset_to_defaults()
