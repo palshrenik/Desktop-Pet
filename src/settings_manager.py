@@ -21,7 +21,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "movement_speed": 2.5,            # pixels per tick (1.0 to 6.0)
     "always_on_top": False,           # False = lives on desktop behind open tabs
     "pet_scale": 0.46,                # Compact size (64x46 px)
-    "start_with_windows": False,
+    "start_with_windows": True,
     "sound_enabled": True,
     "idle_sleep_timeout_sec": 25,
     "screen_confined": True,

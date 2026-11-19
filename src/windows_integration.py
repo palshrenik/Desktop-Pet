@@ -328,17 +328,23 @@ class WindowsIntegration:
             return False
 
         if executable_path is None:
-            # If running as bundled frozen exe, use sys.executable
-            # If running as script, use pythonw.exe + main.py
+            # 1. If running as bundled frozen PyInstaller exe:
             if getattr(sys, "frozen", False):
                 cmd = f'"{sys.executable}"'
             else:
-                script_path = os.path.abspath(sys.argv[0])
-                python_dir = os.path.dirname(sys.executable)
-                pythonw = os.path.join(python_dir, "pythonw.exe")
-                if not os.path.exists(pythonw):
-                    pythonw = sys.executable
-                cmd = f'"{pythonw}" "{script_path}"'
+                # 2. Check if a compiled standalone exe exists in dist/DesktopPet:
+                repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                dist_exe = os.path.join(repo_root, "dist", "DesktopPet", "DesktopPet.exe")
+                if os.path.exists(dist_exe):
+                    cmd = f'"{dist_exe}"'
+                else:
+                    # 3. Otherwise register pythonw.exe + main.py:
+                    main_py = os.path.join(repo_root, "main.py")
+                    python_dir = os.path.dirname(sys.executable)
+                    pythonw = os.path.join(python_dir, "pythonw.exe")
+                    if not os.path.exists(pythonw):
+                        pythonw = sys.executable
+                    cmd = f'"{pythonw}" "{main_py}"'
         else:
             cmd = f'"{executable_path}"'
 

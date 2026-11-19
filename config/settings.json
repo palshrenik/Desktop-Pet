@@ -6,7 +6,7 @@
   "movement_speed": 2.5,
   "always_on_top": false,
   "pet_scale": 0.46,
-  "start_with_windows": false,
+  "start_with_windows": true,
   "sound_enabled": true,
   "idle_sleep_timeout_sec": 25,
   "screen_confined": true,

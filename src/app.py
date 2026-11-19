@@ -5,8 +5,9 @@ Integrates all subsystems into a cohesive, production-ready desktop experience.
 from __future__ import annotations
 
 import sys
+import time
 from typing import Optional
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, QTimer, Qt
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -52,8 +53,60 @@ class DesktopPetApp(QObject):
         # 7. Listen for screen / display resolution changes
         self._setup_screen_listeners()
 
+        # 8. Continuous laptop lid open & power resume watchdog
+        self._last_heartbeat = time.monotonic()
+        self._power_watchdog = QTimer(self)
+        self._power_watchdog.setInterval(2000)  # Check every 2 seconds
+        self._power_watchdog.timeout.connect(self._check_power_and_lid_state)
+        self._power_watchdog.start()
+
+        # 9. Ensure autostart is registered if enabled in settings
+        if self.settings.get("start_with_windows", True):
+            WindowsIntegration.set_start_with_windows(True)
+
         # Show pet initially
         self.pet_window.show()
+
+    def _check_power_and_lid_state(self) -> None:
+        """
+        Detects laptop lid open, system wake from sleep, or display wakeups.
+        When a laptop lid is closed and reopened, or machine resumes from suspend,
+        a real time gap > 3.5s occurs, immediately triggering our wake/desktop re-attach!
+        """
+        now = time.monotonic()
+        gap = now - self._last_heartbeat
+        self._last_heartbeat = now
+
+        if gap > 3.5:
+            # Laptop lid was reopened or system woke from sleep!
+            self._on_system_wake_or_lid_opened()
+        else:
+            # Re-verify window visibility and desktop-level placement
+            if self.pet_window.isVisible() and WindowsIntegration.is_windows():
+                if not self.settings.get("always_on_top", False):
+                    pet_hwnd = int(self.pet_window.winId())
+                    WindowsIntegration.send_to_desktop_level(pet_hwnd)
+
+    def _on_system_wake_or_lid_opened(self) -> None:
+        """Handle laptop lid opening or system resume from sleep."""
+        print("[DesktopPet] Laptop opened or system resumed from sleep. Restoring desktop pet...")
+        work_area = WindowsIntegration.get_desktop_work_area()
+        self.pet_window.movement.update_work_area(work_area)
+
+        # Ensure pet is visible, at desktop level, and awake
+        self.pet_window.show()
+        self.pet_window.movement.wake_up()
+
+        if WindowsIntegration.is_windows():
+            pet_hwnd = int(self.pet_window.winId())
+            WindowsIntegration.send_to_desktop_level(pet_hwnd)
+            if self.snow_overlay.isVisible():
+                snow_hwnd = int(self.snow_overlay.winId())
+                WindowsIntegration.send_to_desktop_level(snow_hwnd)
+
+        if self.snow_overlay.isVisible():
+            self.snow_overlay._update_geometry()
+            self.snow_overlay._update_window_ledges()
 
     def _connect_signals(self) -> None:
         # Settings change reactions for snow

@@ -12,6 +12,7 @@ from PySide6.QtGui import QAction, QColor, QIcon, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from .settings_manager import SettingsManager
+from .windows_integration import WindowsIntegration
 
 
 class SystemTray(QObject):
@@ -119,6 +120,12 @@ class SystemTray(QObject):
         self.action_snow.setChecked(bool(self.settings.get("snow_enabled", False)))
         self.action_snow.toggled.connect(lambda chk: self.toggle_snow_requested.emit())
 
+        # Start with Windows (Autostart on boot / lid open)
+        self.action_autostart = self.menu.addAction("🚀 Start with Windows")
+        self.action_autostart.setCheckable(True)
+        self.action_autostart.setChecked(bool(self.settings.get("start_with_windows", True)))
+        self.action_autostart.toggled.connect(self._on_toggle_autostart)
+
         self.menu.addSeparator()
 
         # Reset Position
@@ -137,6 +144,15 @@ class SystemTray(QObject):
 
         self.tray_icon.setContextMenu(self.menu)
 
+    def _on_toggle_autostart(self, checked: bool) -> None:
+        """Toggle Windows startup registry key and persist setting."""
+        self.settings.set("start_with_windows", checked)
+        WindowsIntegration.set_start_with_windows(checked)
+        if checked:
+            self.show_message("Auto-Start Enabled", "Desktop Pet will now start automatically whenever your laptop is opened or boots!")
+        else:
+            self.show_message("Auto-Start Disabled", "Desktop Pet will no longer start automatically on boot.")
+
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         """Left clicking tray icon toggles pet visibility."""
         if reason == QSystemTrayIcon.Trigger:
@@ -152,6 +168,10 @@ class SystemTray(QObject):
             self.action_snow.blockSignals(True)
             self.action_snow.setChecked(bool(value))
             self.action_snow.blockSignals(False)
+        elif key == "start_with_windows":
+            self.action_autostart.blockSignals(True)
+            self.action_autostart.setChecked(bool(value))
+            self.action_autostart.blockSignals(False)
 
     def show(self) -> None:
         """Display the system tray icon."""
