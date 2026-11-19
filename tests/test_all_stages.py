@@ -182,6 +182,8 @@ class TestDesktopPetStages(unittest.TestCase):
         overlay._on_tick()
         overlay.set_active(False)
         self.assertEqual(len(overlay._particles), 0)
+        overlay.close()
+        overlay.deleteLater()
 
     # --- Stage 6, 7 & 8: Pet Window, Context Menu & Tray ---
     def test_pet_window_and_components(self):
@@ -214,6 +216,15 @@ class TestDesktopPetStages(unittest.TestCase):
         self.assertGreater(work_area[2], 0)
         self.assertGreater(work_area[3], 0)
 
+        pet_win.close()
+        pet_win.deleteLater()
+        dialog.close()
+        dialog.deleteLater()
+        tray.deleteLater()
+
 
 if __name__ == "__main__":
-    unittest.main()
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestDesktopPetStages)
+    runner = unittest.TextTestRunner(verbosity=2)
+    result = runner.run(suite)
+    sys.exit(0 if result.wasSuccessful() else 1)
