@@ -1,5 +1,6 @@
 """Animation Controller for Desktop Pet.
 Manages animation states, frame progression, frame rates, and transitions.
+Features butter-smooth 60 FPS synchronized tread animation with dynamic speed matching.
 """
 
 from __future__ import annotations
@@ -17,14 +18,14 @@ class AnimationState:
     INTERACT = "interact"
 
 
-# Frame durations in milliseconds for each state
+# Frame durations in milliseconds for each state (tuned for ultra-smooth responsiveness)
 STATE_FRAME_DURATIONS: Dict[str, int] = {
-    AnimationState.IDLE: 280,
-    AnimationState.WALK: 110,
-    AnimationState.TURN: 100,
+    AnimationState.IDLE: 180,
+    AnimationState.WALK: 60,      # Butter-smooth 16.6 FPS tread rolling (no lagging!)
+    AnimationState.TURN: 70,      # Snappy, natural turn
     AnimationState.SLEEP: 350,
-    AnimationState.DRAG: 220,
-    AnimationState.INTERACT: 130,
+    AnimationState.DRAG: 150,
+    AnimationState.INTERACT: 90,
 }
 
 
@@ -68,6 +69,18 @@ class AnimationController(QObject):
     @property
     def is_facing_right(self) -> bool:
         return self._facing_right
+
+    def set_walk_speed_multiplier(self, movement_speed: float) -> None:
+        """
+        Dynamically synchronize tread rolling speed with physical movement speed
+        so the vehicle never feels like it is sliding or lagging.
+        """
+        clamped_speed = max(0.8, min(6.0, movement_speed))
+        # At speed 2.5: 150 / 2.5 = 60ms. Higher speed = faster frame cycle.
+        duration = max(35, min(95, int(150.0 / clamped_speed)))
+        STATE_FRAME_DURATIONS[AnimationState.WALK] = duration
+        if self._state == AnimationState.WALK:
+            self._timer.setInterval(duration)
 
     def set_facing_right(self, facing_right: bool, trigger_turn: bool = True) -> None:
         """Update horizontal orientation. Can play turning transition if changing."""

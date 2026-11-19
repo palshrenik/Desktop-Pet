@@ -89,6 +89,7 @@ class PetWindow(QWidget):
 
         speed = float(self.settings.get("movement_speed", 2.5))
         self.movement.set_speed(speed)
+        self.animation.set_walk_speed_multiplier(speed)
 
         roam_mode = str(self.settings.get("roam_mode", "floor"))
         self.movement.set_roam_mode(roam_mode)
@@ -130,6 +131,7 @@ class PetWindow(QWidget):
     def _on_movement_position_changed(self, x: int, y: int) -> None:
         """Slot called when movement physics updates position."""
         self.move(x, y)
+        self.update()
 
     def _on_setting_changed(self, key: str, value: object) -> None:
         """Handle live setting updates."""
@@ -146,7 +148,9 @@ class PetWindow(QWidget):
             self.update()
 
         elif key == "movement_speed":
-            self.movement.set_speed(float(value))
+            speed = float(value)
+            self.movement.set_speed(speed)
+            self.animation.set_walk_speed_multiplier(speed)
 
         elif key == "roaming_enabled":
             self.movement.set_roaming_enabled(bool(value))
