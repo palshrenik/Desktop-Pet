@@ -1,6 +1,6 @@
 """Pet Renderer for Desktop Pet.
 Loads sprite frames, handles scaling, directional flipping, caching,
-and provides procedural fallback rendering if assets are unavailable.
+and supports multiple vehicles (Bulldozer, Train, Bus, Fire Truck, Police Car, Sports Car).
 """
 
 from __future__ import annotations
@@ -26,21 +26,63 @@ from PySide6.QtGui import (
 BASE_WIDTH = 140
 BASE_HEIGHT = 100
 
+VEHICLES: Dict[str, Dict[str, str]] = {
+    "bulldozer": {
+        "name": "Mini Bulldozer",
+        "icon": "🚜",
+        "sound": "honk",
+        "desc": "Classic construction snowplow with caterpillar tracks",
+    },
+    "train": {
+        "name": "Steam Train",
+        "icon": "🚂",
+        "sound": "train_whistle",
+        "desc": "Puffing locomotive with cowcatcher & rolling rods",
+    },
+    "bus": {
+        "name": "City Bus",
+        "icon": "🚌",
+        "sound": "bus_horn",
+        "desc": "Transit bus with passengers & dual wheel axles",
+    },
+    "fire_truck": {
+        "name": "Fire Truck",
+        "icon": "🚒",
+        "sound": "siren",
+        "desc": "Emergency fire engine with roof rescue ladder",
+    },
+    "police_car": {
+        "name": "Police Car",
+        "icon": "🚓",
+        "sound": "police_siren",
+        "desc": "Patrol cruiser with bullbar & red/blue strobe bar",
+    },
+    "sports_car": {
+        "name": "Sports Car",
+        "icon": "🏎️",
+        "sound": "rev",
+        "desc": "Red speedster with racing stripe & aero spoiler",
+    },
+}
+
 
 class PetRenderer:
     """Handles rendering and sprite asset caching for the desktop pet."""
 
     VALID_STATES = ("idle", "walk", "turn", "sleep", "drag", "interact")
 
-    def __init__(self, assets_dir: Optional[Path] = None) -> None:
-        if assets_dir is None:
-            if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-                base_dir = Path(sys._MEIPASS)
-            else:
-                base_dir = Path(__file__).resolve().parent.parent
-            self.assets_dir = base_dir / "assets" / "pet"
+    def __init__(
+        self,
+        assets_dir: Optional[Path] = None,
+        vehicle_type: str = "bulldozer"
+    ) -> None:
+        if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+            self.base_assets_dir = Path(sys._MEIPASS) / "assets"
         else:
-            self.assets_dir = Path(assets_dir)
+            self.base_assets_dir = Path(__file__).resolve().parent.parent / "assets"
+
+        self.vehicle_type = vehicle_type if vehicle_type in VEHICLES else "bulldozer"
+        self._custom_assets_dir = Path(assets_dir) if assets_dir else None
 
         # Cache of loaded frames: state -> List of QPixmap (facing right)
         self._frames_right: Dict[str, List[QPixmap]] = {}
@@ -51,14 +93,34 @@ class PetRenderer:
 
         self.load_assets()
 
+    def set_vehicle(self, vehicle_type: str) -> None:
+        """Switch active vehicle model and reload sprites."""
+        target_v = vehicle_type if vehicle_type in VEHICLES else "bulldozer"
+        if target_v != self.vehicle_type:
+            self.vehicle_type = target_v
+            self.load_assets()
+
+    def _get_vehicle_dir(self) -> Path:
+        """Resolve directory holding sprites for the current vehicle."""
+        if self._custom_assets_dir:
+            return self._custom_assets_dir
+        # Try assets/vehicles/<vehicle_type> first
+        v_dir = self.base_assets_dir / "vehicles" / self.vehicle_type
+        if v_dir.exists() and v_dir.is_dir():
+            return v_dir
+        # Fallback to assets/pet
+        return self.base_assets_dir / "pet"
+
     def load_assets(self) -> None:
         """Load all sprite frame images from the assets directory."""
         self._frames_right.clear()
         self._frames_left.clear()
         self._scaled_cache.clear()
 
+        veh_dir = self._get_vehicle_dir()
+
         for state in self.VALID_STATES:
-            state_dir = self.assets_dir / state
+            state_dir = veh_dir / state
             right_list: List[QPixmap] = []
             left_list: List[QPixmap] = []
 
@@ -80,7 +142,7 @@ class PetRenderer:
             self._frames_left[state] = left_list
 
         loaded_summary = {s: len(self._frames_right.get(s, [])) for s in self.VALID_STATES}
-        print(f"[PetRenderer] Loaded sprite frames: {loaded_summary}")
+        print(f"[PetRenderer] Loaded {self.vehicle_type} sprite frames: {loaded_summary}")
 
     def get_frame_count(self, state: str) -> int:
         """Return the number of frames available for a state."""
@@ -98,7 +160,6 @@ class PetRenderer:
         Get scaled QPixmap for given state, frame index, orientation, and scale.
         If frame assets are missing, renders a procedural fallback pixmap.
         """
-        # Clamp scale to reasonable bounds (20% to 200%)
         scale = max(0.2, min(2.0, round(scale, 2)))
         frames = self._frames_right.get(state, []) if facing_right else self._frames_left.get(state, [])
 
@@ -136,11 +197,7 @@ class PetRenderer:
         facing_right: bool,
         scale: float
     ) -> QPixmap:
-        """
-        Draw a polished fallback bulldozer vector directly using QPainter
-        when asset files are not available. Matches reference design with
-        4 silver wheels and sky-blue panoramic window.
-        """
+        """Draw a polished fallback vehicle vector directly using QPainter."""
         target_w = int(BASE_WIDTH * scale)
         target_h = int(BASE_HEIGHT * scale)
         pm = QPixmap(target_w, target_h)
@@ -154,7 +211,6 @@ class PetRenderer:
             painter.translate(BASE_WIDTH, 0)
             painter.scale(-1, 1)
 
-        # Animation bounce
         bounce = 2 if (state == "walk" and frame_idx % 2 == 1) else 0
 
         # Colors matching reference
@@ -167,7 +223,7 @@ class PetRenderer:
         painter.setPen(QPen(QColor(35, 40, 48), 1))
         painter.drawRect(QRectF(20, 30 + bounce, 5, 20))
 
-        # 2. Cabin (Rises above rear-middle of chassis)
+        # 2. Cabin
         painter.setBrush(QBrush(yellow_main))
         painter.setPen(border_pen)
         painter.drawRoundedRect(QRectF(24, 16 + bounce, 54, 36), 7, 7)
@@ -196,16 +252,13 @@ class PetRenderer:
         painter.setPen(QPen(QColor(14, 116, 144), 1))
         painter.drawRoundedRect(QRectF(30, 21 + bounce, 42, 27), 5, 5)
 
-        # Sky blue glass
         painter.setBrush(QBrush(QColor(56, 189, 248)))
         painter.setPen(Qt.NoPen)
         painter.drawRoundedRect(QRectF(31, 22 + bounce, 40, 25), 4, 4)
 
-        # Top lighter sheen
         painter.setBrush(QBrush(QColor(125, 211, 252)))
         painter.drawRoundedRect(QRectF(31, 22 + bounce, 40, 12), 4, 4)
 
-        # White reflection shine
         painter.setPen(QPen(QColor(255, 255, 255, 240), 2))
         painter.drawLine(QPointF(34, 25 + bounce), QPointF(49, 25 + bounce))
         painter.drawLine(QPointF(34, 25 + bounce), QPointF(34, 33 + bounce))
@@ -241,21 +294,17 @@ class PetRenderer:
         wheel_centers = [25.0, 47.0, 69.0, 91.0]
         wy = 80.0
         r = 9.5
-
         tread_phase = (frame_idx / 6.0) * math.pi * 2 if state == "walk" else 0.0
 
         for wx in wheel_centers:
-            # Silver rim
             painter.setBrush(QBrush(QColor(226, 232, 240)))
             painter.setPen(QPen(QColor(100, 116, 139), 1))
             painter.drawEllipse(QPointF(wx, wy), r, r)
 
-            # Dark hub center
             painter.setBrush(QBrush(QColor(30, 41, 59)))
             painter.setPen(Qt.NoPen)
             painter.drawEllipse(QPointF(wx, wy), 3.5, 3.5)
 
-            # Spokes
             painter.setPen(QPen(QColor(71, 85, 105), 1.5))
             for i in range(4):
                 ang = tread_phase + i * (math.pi / 2)
@@ -263,7 +312,6 @@ class PetRenderer:
                 p2 = QPointF(wx + math.cos(ang) * (r - 2.0), wy + math.sin(ang) * (r - 2.0))
                 painter.drawLine(p1, p2)
 
-        # State emote overlay
         if state == "sleep":
             painter.setPen(QPen(QColor(100, 200, 255), 2))
             painter.setFont(QFont("Arial", 12, QFont.Bold))

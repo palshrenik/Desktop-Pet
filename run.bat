@@ -7,6 +7,16 @@ echo           DESKTOP PET - MINI BULLDOZER
 echo ============================================================
 echo.
 
+:: Check for shutdown / stop argument
+if /i "%1"=="shutdown" (
+    call "%~dp0shutdown.bat"
+    exit /b 0
+)
+if /i "%1"=="stop" (
+    call "%~dp0shutdown.bat"
+    exit /b 0
+)
+
 :: 1. Launch pre-compiled standalone executable if available
 if exist "%~dp0dist\DesktopPet\DesktopPet.exe" (
     echo [DesktopPet] Launching compiled standalone executable...

@@ -54,8 +54,40 @@ def acquire_single_instance_mutex(mutex_name: str = "DesktopPet_SingleInstance_M
         return True
 
 
+def shutdown_running_instances() -> int:
+    """Find and shut down any currently running DesktopPet processes."""
+    print("[DesktopPet] Looking for running Desktop Pet instances to stop...")
+    stopped = 0
+    if sys.platform == "win32":
+        try:
+            import subprocess
+            # 1. Kill compiled DesktopPet.exe if running
+            res = subprocess.run(["taskkill", "/F", "/IM", "DesktopPet.exe"], capture_output=True, text=True)
+            if res.returncode == 0:
+                stopped += 1
+            # 2. Kill pythonw/python instances running main.py (excluding this process)
+            ps_cmd = (
+                f"$currentPid = {os.getpid()}; "
+                "Get-CimInstance Win32_Process | "
+                "Where-Object { ($_.Name -match 'python') -and ($_.CommandLine -match 'main\\.py|tools[\\\\/]launch\\.py') -and ($_.ProcessId -ne $currentPid) } | "
+                "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; Write-Output $_.ProcessId }"
+            )
+            ps_res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, text=True)
+            if ps_res.stdout.strip():
+                stopped += len(ps_res.stdout.strip().splitlines())
+        except Exception as e:
+            print(f"[DesktopPet] Shutdown notice: {e}")
+
+    print(f"[DesktopPet] Shutdown completed. Stopped {stopped} instance(s).")
+    return 0
+
+
 def main() -> int:
     """Initialize and run the Desktop Pet application."""
+    # Check for CLI shutdown flag
+    if any(arg in sys.argv for arg in ("--shutdown", "--stop", "-s")):
+        return shutdown_running_instances()
+
     # Prevent duplicate processes from spawning when auto-starting or re-launching
     if not acquire_single_instance_mutex():
         print("[DesktopPet] Another instance is already running on this system. Exiting gracefully.")

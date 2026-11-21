@@ -14,6 +14,7 @@ from PySide6.QtCore import QObject, Signal
 
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
+    "vehicle_type": "bulldozer",      # "bulldozer", "train", "bus", "fire_truck", "police_car", "sports_car"
     "roaming_enabled": True,
     "roam_mode": "floor",             # "floor" or "screen"
     "snow_enabled": True,

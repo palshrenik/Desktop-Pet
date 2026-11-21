@@ -11,6 +11,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
+from .pet_renderer import VEHICLES
 from .settings_manager import SettingsManager
 from .windows_integration import WindowsIntegration
 
@@ -24,6 +25,7 @@ class SystemTray(QObject):
     toggle_snow_requested = Signal()
     open_settings_requested = Signal()
     reset_position_requested = Signal()
+    change_vehicle_requested = Signal(str)
     exit_requested = Signal()
 
     def __init__(
@@ -34,6 +36,7 @@ class SystemTray(QObject):
         super().__init__(parent)
         self.settings = settings
         self.tray_icon = QSystemTrayIcon(parent)
+        self.vehicle_actions: dict[str, QAction] = {}
 
         self._init_icon()
         self._build_menu()
@@ -41,8 +44,13 @@ class SystemTray(QObject):
         # Connect setting changes to update menu check states
         self.settings.setting_changed.connect(self._on_setting_changed)
 
-        self.tray_icon.setToolTip("🚜 Desktop Pet — Mini Bulldozer")
+        self._update_tooltip()
         self.tray_icon.activated.connect(self._on_tray_activated)
+
+    def _update_tooltip(self) -> None:
+        vtype = self.settings.get("vehicle_type", "bulldozer")
+        vinfo = VEHICLES.get(vtype, VEHICLES["bulldozer"])
+        self.tray_icon.setToolTip(f"{vinfo['icon']} Desktop Pet — {vinfo['name']}")
 
     def _init_icon(self) -> None:
         """Load tray icon from assets or create fallback icon."""
@@ -108,6 +116,19 @@ class SystemTray(QObject):
 
         self.menu.addSeparator()
 
+        # Vehicle Selector Submenu
+        self.vehicle_menu = self.menu.addMenu("🚗 Vehicle")
+        current_v = self.settings.get("vehicle_type", "bulldozer")
+        self.vehicle_actions.clear()
+        for v_id, v_info in VEHICLES.items():
+            act = self.vehicle_menu.addAction(f"{v_info['icon']} {v_info['name']}")
+            act.setCheckable(True)
+            act.setChecked(current_v == v_id)
+            act.triggered.connect(lambda chk=False, vid=v_id: self.change_vehicle_requested.emit(vid))
+            self.vehicle_actions[v_id] = act
+
+        self.menu.addSeparator()
+
         # Roaming toggle action
         self.action_roam = self.menu.addAction("Enable Roaming")
         self.action_roam.setCheckable(True)
@@ -138,8 +159,8 @@ class SystemTray(QObject):
 
         self.menu.addSeparator()
 
-        # Exit
-        self.action_exit = self.menu.addAction("❌ Exit Application")
+        # Shutdown Option
+        self.action_exit = self.menu.addAction("🛑 Shutdown Desktop Pet")
         self.action_exit.triggered.connect(self.exit_requested.emit)
 
         self.tray_icon.setContextMenu(self.menu)
@@ -160,7 +181,14 @@ class SystemTray(QObject):
 
     def _on_setting_changed(self, key: str, value: object) -> None:
         """Sync menu checks with live settings."""
-        if key == "roaming_enabled":
+        if key == "vehicle_type":
+            target_v = str(value)
+            for vid, act in self.vehicle_actions.items():
+                act.blockSignals(True)
+                act.setChecked(vid == target_v)
+                act.blockSignals(False)
+            self._update_tooltip()
+        elif key == "roaming_enabled":
             self.action_roam.blockSignals(True)
             self.action_roam.setChecked(bool(value))
             self.action_roam.blockSignals(False)

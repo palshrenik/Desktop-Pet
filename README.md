@@ -1,6 +1,6 @@
-# 🚜 Desktop Pet — Miniature Bulldozer Companion
+# 🚜 Desktop Pet — Multi-Vehicle Desktop Companion
 
-A lightweight, animated Windows desktop pet featuring a miniature bulldozer with realistic winter snowfall, window ledge snow collection, multi-tab cascading physics, and dynamic snow wave plowing.
+A lightweight, animated Windows desktop companion featuring **6 customizable vehicle models** (Bulldozer, Train, Bus, Fire Truck, Police Car, Sports Car) with realistic winter snowfall, window ledge snow collection, multi-tab cascading physics, and dynamic snow wave plowing.
 
 ---
 
@@ -11,9 +11,12 @@ Anyone can clone or download this repository and run it immediately:
 1. **One-Click Run**:
    - Double-click **`run.bat`**.
    - If Python or dependencies are missing, it sets up an isolated environment (`.venv`), installs requirements, and launches the pet in the background.
-2. **One-Click Installer**:
+2. **One-Click Shutdown / Stop**:
+   - Double-click **`shutdown.bat`** (or **`stop.bat`**) to cleanly stop all running pet instances.
+   - Or run `run.bat stop`.
+3. **One-Click Installer**:
    - Double-click **`install.bat`** to create a Desktop shortcut (`Desktop Pet.lnk`) and optionally register auto-start on Windows startup.
-3. **Auto-Start on Boot & Laptop Lid Open**:
+4. **Auto-Start on Boot & Laptop Lid Open**:
    - Double-click **`setup_autostart.bat`** to automatically start Desktop Pet whenever Windows boots or your laptop is opened.
    - To disable, double-click **`remove_autostart.bat`**.
 
@@ -21,16 +24,19 @@ Anyone can clone or download this repository and run it immediately:
 
 ## ✨ Features
 
-- **Miniature Bulldozer Pet**:
-  - Continuous dark caterpillar tread belt with **4 rotating silver wheels**.
-  - Solid golden-yellow chassis with a step-down front hood and rear-middle cabin.
-  - Panoramic sky-blue glass window with reflection sheen and an amber roof beacon light.
-  - Front steel plow push blade.
-  - Animated states: `idle`, `walk` (tread rolling & wheel spoke rotation), `turn`, `sleep` (`Zzz`), `drag`, and `interact`.
-  - Fallback procedural vector renderer ensures the pet renders even without image assets.
+- **6 Distinct Vehicle Models**:
+  - 🚜 **Mini Bulldozer**: Golden-yellow chassis, 4 rotating silver wheels on caterpillar track, panoramic sky-blue window, beacon light, and steel front snowplow.
+  - 🚂 **Steam Train**: Dark locomotive with red cowcatcher snowplow, brass boiler rings, front lantern, 3 drive wheels with animated connecting rods, and billowing steam puffs.
+  - 🚌 **City / School Bus**: Amber-yellow transit bus with passenger windows, roof clearance lights, dual wheel axles, and front snow blade bumper.
+  - 🚒 **Fire Truck**: Cherry-red emergency engine with roof rescue ladder, chrome side equipment lockers, and alternating flashing red/amber beacon lights.
+  - 🚓 **Police Car**: Midnight black & white patrol cruiser with gold star door badge, heavy-duty push bullbar, and alternating red & blue rooftop strobe bar.
+  - 🏎️ **Sports Car**: Vibrant red racing coupe with white racing side stripes, aerodynamic spoiler, twin exhaust boost flames, and 5-spoke alloy wheels with gold calipers.
+  - **Instant Vehicle Switching**: Switch anytime via the right-click menu (**Change Vehicle >**), system tray menu, or the Settings dialog!
+  - **Custom Vehicle Audio**: Vehicle-specific sound effects when petted (train whistle, bus horn, emergency siren, police chirp, engine rev, or double honk).
 
 - **Curling Snow Wave & Plowing Mechanics**:
-  - The bulldozer pushes a **28–32 px tall curling wave of snow** in front of its blade as it sweeps across the screen.
+  - Every vehicle can plow snow across your desktop and open windows!
+  - Pushes a **28–32 px tall curling wave of snow** ahead of the vehicle as it sweeps across the screen.
   - Cleans the path behind down to a bare, scraped dusting (`0.35 px`).
   - Active snow waves maintain their shape firmly without dissolving during idle pauses.
   - Strict desktop boundary clipping ensures snow remains on the desktop above the taskbar and never obscures it.
@@ -42,6 +48,13 @@ Anyone can clone or download this repository and run it immediately:
 
 - **Multi-Tab Snow Cascading**:
   - Moving windows shed snow chunks and rolling snowballs that cascade smoothly from upper tabs down onto lower tabs or the floor.
+
+- **Clean Shutdown Options**:
+  - **`shutdown.bat`** / **`stop.bat`** scripts in the project root.
+  - **Right-click pet menu** -> **🛑 Shutdown Desktop Pet**.
+  - **System tray icon** -> **🛑 Shutdown Desktop Pet**.
+  - **Settings dialog** -> **🛑 Shutdown Desktop Pet** button.
+  - **Command line**: `python main.py --shutdown` or `DesktopPet.exe --shutdown`.
 
 - **Continuous Operation & Laptop Lid Resume**:
   - Built-in single-instance mutex prevents duplicate processes.

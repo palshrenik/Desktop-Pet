@@ -101,6 +101,16 @@ class TestDesktopPetStages(unittest.TestCase):
         pm_fallback = renderer._render_procedural_fallback("idle", 0, True, 1.0)
         self.assertFalse(pm_fallback.isNull())
 
+        # Check vehicle models (train, bus, fire_truck, police_car, sports_car)
+        from src.pet_renderer import VEHICLES
+        for v_id in VEHICLES:
+            renderer.set_vehicle(v_id)
+            self.assertEqual(renderer.vehicle_type, v_id)
+            pm_v = renderer.get_pixmap("idle", 0, facing_right=True, scale=1.0)
+            self.assertFalse(pm_v.isNull(), f"Vehicle {v_id} idle pixmap is null")
+            pm_walk = renderer.get_pixmap("walk", 1, facing_right=False, scale=1.0)
+            self.assertFalse(pm_walk.isNull(), f"Vehicle {v_id} walk pixmap is null")
+
     # --- Stage 3: Movement Controller ---
     def test_movement_controller_physics_and_bounds(self):
         work_area = (0, 0, 1920, 1040)

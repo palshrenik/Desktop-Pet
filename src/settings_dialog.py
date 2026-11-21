@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .pet_renderer import VEHICLES
 from .settings_manager import SettingsManager
 from .windows_integration import WindowsIntegration
 
@@ -30,6 +31,7 @@ class SettingsDialog(QDialog):
     """Configuration dialog for the Desktop Pet."""
 
     reset_position_clicked = Signal()
+    shutdown_requested = Signal()
 
     def __init__(
         self,
@@ -39,7 +41,7 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.settings = settings
         self.setWindowTitle("Desktop Pet — Settings")
-        self.setFixedSize(440, 560)
+        self.setFixedSize(450, 620)
         self.setWindowFlags(
             Qt.Dialog
             | Qt.WindowTitleHint
@@ -64,9 +66,19 @@ class SettingsDialog(QDialog):
         main_layout.addWidget(header)
 
         # --- Group 1: Pet Movement & Behavior ---
-        group_pet = QGroupBox("Pet Behavior")
+        group_pet = QGroupBox("Pet Behavior & Model")
         layout_pet = QVBoxLayout(group_pet)
         layout_pet.setSpacing(10)
+
+        # Vehicle Selector
+        h_vehicle = QHBoxLayout()
+        lbl_vehicle = QLabel("Vehicle Model:")
+        self.cmb_vehicle = QComboBox()
+        for v_id, v_info in VEHICLES.items():
+            self.cmb_vehicle.addItem(f"{v_info['icon']} {v_info['name']}", v_id)
+        h_vehicle.addWidget(lbl_vehicle)
+        h_vehicle.addWidget(self.cmb_vehicle)
+        layout_pet.addLayout(h_vehicle)
 
         self.chk_roaming = QCheckBox("Enable Autonomous Roaming")
         layout_pet.addWidget(self.chk_roaming)
@@ -145,11 +157,30 @@ class SettingsDialog(QDialog):
 
         main_layout.addWidget(group_sys)
 
-        # Reset Position Quick Action
+        # Reset Position & Shutdown Actions
         h_quick = QHBoxLayout()
-        self.btn_reset_pos = QPushButton("🔄 Reset Pet to Screen Center")
+        self.btn_reset_pos = QPushButton("🔄 Reset Position")
         self.btn_reset_pos.clicked.connect(self._on_reset_position)
         h_quick.addWidget(self.btn_reset_pos)
+
+        self.btn_shutdown = QPushButton("🛑 Shutdown Desktop Pet")
+        self.btn_shutdown.setStyleSheet("""
+            QPushButton {
+                background-color: #7f1d1d;
+                border: 1px solid #991b1b;
+                color: #fecaca;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #991b1b;
+                color: #ffffff;
+            }
+            QPushButton:pressed {
+                background-color: #450a0a;
+            }
+        """)
+        self.btn_shutdown.clicked.connect(self._on_shutdown)
+        h_quick.addWidget(self.btn_shutdown)
         main_layout.addLayout(h_quick)
 
         # Dialog Buttons: Save / Cancel
@@ -169,6 +200,11 @@ class SettingsDialog(QDialog):
 
     def _load_values(self) -> None:
         """Populate UI from current settings."""
+        vtype = self.settings.get("vehicle_type", "bulldozer")
+        idx_v = self.cmb_vehicle.findData(vtype)
+        if idx_v >= 0:
+            self.cmb_vehicle.setCurrentIndex(idx_v)
+
         self.chk_roaming.setChecked(bool(self.settings.get("roaming_enabled", True)))
 
         mode = self.settings.get("roam_mode", "floor")
@@ -207,9 +243,15 @@ class SettingsDialog(QDialog):
     def _on_reset_position(self) -> None:
         self.reset_position_clicked.emit()
 
+    def _on_shutdown(self) -> None:
+        """User clicked Shutdown Desktop Pet from settings."""
+        self.shutdown_requested.emit()
+        self.reject()
+
     def _on_save(self) -> None:
         """Apply and persist changes."""
         updates = {
+            "vehicle_type": self.cmb_vehicle.currentData(),
             "roaming_enabled": self.chk_roaming.isChecked(),
             "roam_mode": self.cmb_roam_mode.currentData(),
             "movement_speed": round(self.slider_speed.value() / 10.0, 1),

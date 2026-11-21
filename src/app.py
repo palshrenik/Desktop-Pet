@@ -11,6 +11,7 @@ from PySide6.QtCore import QObject, QTimer, Qt
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QApplication
 
+from .pet_renderer import VEHICLES
 from .pet_window import PetWindow
 from .settings_dialog import SettingsDialog
 from .settings_manager import SettingsManager
@@ -118,6 +119,7 @@ class DesktopPetApp(QObject):
         self.pet_window.interaction.toggle_snow_requested.connect(self.toggle_snow)
         self.pet_window.interaction.reset_position_requested.connect(self.reset_position)
         self.pet_window.interaction.hide_pet_requested.connect(self.hide_pet)
+        self.pet_window.interaction.change_vehicle_requested.connect(self.change_vehicle)
         self.pet_window.interaction.exit_requested.connect(self.exit_app)
 
         self.system_tray.show_pet_requested.connect(self.show_pet)
@@ -126,6 +128,7 @@ class DesktopPetApp(QObject):
         self.system_tray.toggle_snow_requested.connect(self.toggle_snow)
         self.system_tray.open_settings_requested.connect(self.open_settings)
         self.system_tray.reset_position_requested.connect(self.reset_position)
+        self.system_tray.change_vehicle_requested.connect(self.change_vehicle)
         self.system_tray.exit_requested.connect(self.exit_app)
 
         # Wire pet movement to snowfall snow-plow interaction
@@ -193,11 +196,21 @@ class DesktopPetApp(QObject):
             "Pet is resting in the system tray. Click the tray icon to bring it back!"
         )
 
+    def change_vehicle(self, vehicle_type: str) -> None:
+        """Switch active vehicle model and persist setting."""
+        self.settings.set("vehicle_type", vehicle_type)
+        vinfo = VEHICLES.get(vehicle_type, VEHICLES["bulldozer"])
+        self.system_tray.show_message(
+            "Vehicle Changed",
+            f"Active vehicle switched to {vinfo['name']} {vinfo['icon']}!"
+        )
+
     def open_settings(self) -> None:
         """Open or raise settings dialog."""
         if self._settings_dialog is None:
             self._settings_dialog = SettingsDialog(self.settings)
             self._settings_dialog.reset_position_clicked.connect(self.reset_position)
+            self._settings_dialog.shutdown_requested.connect(self.exit_app)
 
         self._settings_dialog._load_values()
         self._settings_dialog.show()

@@ -36,7 +36,8 @@ class PetWindow(QWidget):
         self.setAttribute(Qt.WA_NoSystemBackground, True)
 
         # Core subsystems
-        self.renderer = PetRenderer()
+        vtype = str(self.settings.get("vehicle_type", "bulldozer"))
+        self.renderer = PetRenderer(vehicle_type=vtype)
         self.animation = AnimationController(self.renderer.get_frame_count)
         work_area = WindowsIntegration.get_desktop_work_area()
         self.movement = MovementController(
@@ -157,6 +158,10 @@ class PetWindow(QWidget):
 
         elif key == "roam_mode":
             self.movement.set_roam_mode(str(value))
+
+        elif key == "vehicle_type":
+            self.renderer.set_vehicle(str(value))
+            self.update()
 
     def reset_position(self) -> None:
         """Reset pet back to center floor."""

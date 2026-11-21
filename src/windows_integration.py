@@ -399,9 +399,31 @@ class WindowsIntegration:
                 # High-pitched mini beep
                 winsound.Beep(988, 50)
             elif effect_type == "honk":
-                # Cute double honk
+                # Cute double honk (Bulldozer)
                 winsound.Beep(523, 70)
                 winsound.Beep(659, 90)
+            elif effect_type == "train_whistle":
+                # Two-tone locomotive steam whistle (Train)
+                winsound.Beep(587, 90)
+                winsound.Beep(784, 130)
+            elif effect_type == "bus_horn":
+                # Deep dual transit bus horn (Bus)
+                winsound.Beep(370, 80)
+                winsound.Beep(370, 80)
+            elif effect_type == "siren":
+                # Fire engine siren chirp (Fire Truck)
+                winsound.Beep(700, 60)
+                winsound.Beep(920, 70)
+                winsound.Beep(700, 60)
+            elif effect_type == "police_siren":
+                # High-low two-tone patrol chirp (Police Car)
+                winsound.Beep(880, 70)
+                winsound.Beep(659, 70)
+            elif effect_type == "rev":
+                # Fast engine rev chirp (Sports Car)
+                winsound.Beep(320, 40)
+                winsound.Beep(480, 50)
+                winsound.Beep(640, 70)
             elif effect_type == "sleep":
                 # Gentle low pitch
                 winsound.Beep(330, 100)
@@ -414,3 +436,16 @@ class WindowsIntegration:
         except Exception:
             # Sound can fail silently if audio device is busy or unavailable
             pass
+
+    @classmethod
+    def play_vehicle_sound(cls, vehicle_type: str = "bulldozer") -> None:
+        """Play vehicle-specific audio cheer / horn when pet is clicked."""
+        sound_map = {
+            "train": "train_whistle",
+            "bus": "bus_horn",
+            "fire_truck": "siren",
+            "police_car": "police_siren",
+            "sports_car": "rev",
+            "bulldozer": "honk",
+        }
+        cls.play_sound_effect(sound_map.get(vehicle_type, "honk"))
