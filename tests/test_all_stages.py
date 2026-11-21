@@ -10,7 +10,9 @@ Verifies Stages 1 through 8:
 - SettingsDialog & SystemTray UI components
 """
 
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from PySide6.QtCore import QPoint, Qt
@@ -190,8 +192,11 @@ class TestDesktopPetStages(unittest.TestCase):
 
         # Test plowing (Bulldozer-exclusive)
         ground_y = overlay._get_ground_y()
+        temp_cfg = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8")
+        temp_cfg.write("{}")
+        temp_cfg.close()
         from src.settings_manager import SettingsManager
-        test_settings = SettingsManager()
+        test_settings = SettingsManager(config_path=temp_cfg.name)
         test_settings.set("vehicle_type", "bulldozer")
         overlay.settings = test_settings
         overlay.plow_snow(pet_x=100, pet_y=ground_y - 32, pet_w=44, pet_h=32, facing_right=True)
@@ -206,6 +211,10 @@ class TestDesktopPetStages(unittest.TestCase):
         bank_snapshot = list(overlay._snow_bank)
         overlay.plow_snow(pet_x=100, pet_y=ground_y - 32, pet_w=44, pet_h=32, facing_right=True)
         self.assertEqual(overlay._snow_bank, bank_snapshot, "Non-bulldozer vehicle must not collect or alter snow bank")
+        try:
+            os.remove(temp_cfg.name)
+        except OSError:
+            pass
 
         # Stage 5.1: WindowLedge physics & gradual accumulation
         from src.snow_system import CascadingSnow, WindowLedge
