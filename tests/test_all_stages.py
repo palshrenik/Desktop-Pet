@@ -188,9 +188,24 @@ class TestDesktopPetStages(unittest.TestCase):
         self.assertGreater(max(overlay._snow_bank), 2.0)
         self.assertLessEqual(max(overlay._snow_bank), overlay.MAX_DEPTH)
 
-        # Test plowing
+        # Test plowing (Bulldozer-exclusive)
         ground_y = overlay._get_ground_y()
+        from src.settings_manager import SettingsManager
+        test_settings = SettingsManager()
+        test_settings.set("vehicle_type", "bulldozer")
+        overlay.settings = test_settings
         overlay.plow_snow(pet_x=100, pet_y=ground_y - 32, pet_w=44, pet_h=32, facing_right=True)
+        self.assertGreater(max(overlay._snow_bank), 8.5, "Bulldozer should push and collect a snow mound > 8.5px")
+
+        # Reset mound when switching away from bulldozer
+        overlay.reset_plowed_mound()
+        self.assertLessEqual(max(overlay._snow_bank), overlay.MAX_DEPTH)
+
+        # Non-bulldozer vehicles (e.g. train, bus) do NOT plow or collect snow
+        test_settings.set("vehicle_type", "train")
+        bank_snapshot = list(overlay._snow_bank)
+        overlay.plow_snow(pet_x=100, pet_y=ground_y - 32, pet_w=44, pet_h=32, facing_right=True)
+        self.assertEqual(overlay._snow_bank, bank_snapshot, "Non-bulldozer vehicle must not collect or alter snow bank")
 
         # Stage 5.1: WindowLedge physics & gradual accumulation
         from src.snow_system import CascadingSnow, WindowLedge

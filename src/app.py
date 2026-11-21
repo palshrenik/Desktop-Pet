@@ -137,10 +137,12 @@ class DesktopPetApp(QObject):
     def _on_pet_moved(self, x: int, y: int) -> None:
         """Forward pet position to snow overlay to physically plow accumulated snow."""
         if self.snow_overlay.isVisible():
-            pet_w = self.pet_window.width()
-            pet_h = self.pet_window.height()
-            facing_right = self.pet_window.animation.is_facing_right
-            self.snow_overlay.plow_snow(x, y, pet_w, pet_h, facing_right)
+            # Only the bulldozer collects/plows snow! Other vehicles drive over snow without collecting it.
+            if self.settings.get("vehicle_type", "bulldozer") == "bulldozer":
+                pet_w = self.pet_window.width()
+                pet_h = self.pet_window.height()
+                facing_right = self.pet_window.animation.is_facing_right
+                self.snow_overlay.plow_snow(x, y, pet_w, pet_h, facing_right)
 
     def _setup_screen_listeners(self) -> None:
         """Handle multi-monitor geometry changes or taskbar relocation."""
@@ -166,6 +168,9 @@ class DesktopPetApp(QObject):
             if self.snow_overlay.isVisible():
                 self.snow_overlay.apply_window_flags()
                 self.snow_overlay.show()
+        elif key == "vehicle_type":
+            if str(value) != "bulldozer":
+                self.snow_overlay.reset_plowed_mound()
 
     def toggle_roaming(self) -> None:
         """Invert roaming state and persist."""
@@ -199,6 +204,8 @@ class DesktopPetApp(QObject):
     def change_vehicle(self, vehicle_type: str) -> None:
         """Switch active vehicle model and persist setting."""
         self.settings.set("vehicle_type", vehicle_type)
+        if vehicle_type != "bulldozer":
+            self.snow_overlay.reset_plowed_mound()
         vinfo = VEHICLES.get(vehicle_type, VEHICLES["bulldozer"])
         self.system_tray.show_message(
             "Vehicle Changed",

@@ -1,4 +1,5 @@
 {
+  "vehicle_type": "bulldozer",
   "roaming_enabled": true,
   "roam_mode": "floor",
   "snow_enabled": true,

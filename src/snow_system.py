@@ -762,6 +762,18 @@ class SnowOverlayWindow(QWidget):
             return peak_h * smooth_fall
         return 0.0
 
+    def reset_plowed_mound(self) -> None:
+        """Reset and smooth any active plowed snow wave back to natural snowbank depth."""
+        self._plowed_snow_volume = 0.0
+        self._active_mound_c0 = -1
+        self._active_mound_c1 = -1
+        self._pet_is_on_ground = False
+        self._spray_particles.clear()
+        if self._snow_bank:
+            for c in range(len(self._snow_bank)):
+                if self._snow_bank[c] > self.MAX_DEPTH:
+                    self._snow_bank[c] = self.MAX_DEPTH
+
     def plow_snow(
         self,
         pet_x: int,
@@ -772,6 +784,11 @@ class SnowOverlayWindow(QWidget):
     ) -> None:
         """Cleans ground along bulldozer path and smoothly shapes pushed snow mound."""
         if not self._is_active:
+            return
+
+        # Snow collecting and snow wave plowing is EXCLUSIVE to the bulldozer!
+        # Other vehicles (train, bus, etc.) drive over snow without collecting it.
+        if self.settings and self.settings.get("vehicle_type", "bulldozer") != "bulldozer":
             return
 
         self._pet_x = pet_x
