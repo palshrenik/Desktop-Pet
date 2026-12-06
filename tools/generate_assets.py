@@ -801,16 +801,7 @@ def generate_all_assets() -> None:
 
         print(f"Generated all frames for vehicle: {vtype}")
 
-    # 2. Also keep assets/pet/ as the default bulldozer for backward compatibility
-    for state, frame_count in configs:
-        folder = base_dir / "pet" / state
-        folder.mkdir(parents=True, exist_ok=True)
-        for idx in range(frame_count):
-            img = draw_cute_bulldozer(frame_idx=idx, state=state, facing_right=True)
-            out_file = folder / f"frame_{idx}.png"
-            img.save(out_file, "PNG")
-
-    # 3. Generate app icon & tray icon
+    # 2. Generate app icon & tray icon
     icons_folder = base_dir / "icons"
     icons_folder.mkdir(parents=True, exist_ok=True)
     icon_img = draw_cute_bulldozer(frame_idx=0, state="idle", facing_right=True)
@@ -824,16 +815,6 @@ def generate_all_assets() -> None:
         print(f"Generated {ico_path.relative_to(base_dir.parent)}")
     except Exception as e:
         print(f"ICO generation note: {e}")
-
-    # 4. Generate snowflake template
-    snow_folder = base_dir / "snow"
-    snow_folder.mkdir(parents=True, exist_ok=True)
-    snow_img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    sdraw = ImageDraw.Draw(snow_img)
-    sdraw.ellipse([2, 2, 14, 14], fill=(255, 255, 255, 230))
-    snow_file = snow_folder / "flake.png"
-    snow_img.save(snow_file, "PNG")
-    print(f"Generated {snow_file.relative_to(base_dir.parent)}")
 
 
 if __name__ == "__main__":

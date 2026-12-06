@@ -69,7 +69,7 @@ def shutdown_running_instances() -> int:
             ps_cmd = (
                 f"$currentPid = {os.getpid()}; "
                 "Get-CimInstance Win32_Process | "
-                "Where-Object { ($_.Name -match 'python') -and ($_.CommandLine -match 'main\\.py|tools[\\\\/]launch\\.py') -and ($_.ProcessId -ne $currentPid) } | "
+                "Where-Object { ($_.Name -match 'python') -and ($_.CommandLine -match 'main\\.py') -and ($_.ProcessId -ne $currentPid) } | "
                 "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; Write-Output $_.ProcessId }"
             )
             ps_res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, text=True)

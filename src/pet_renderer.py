@@ -108,8 +108,8 @@ class PetRenderer:
         v_dir = self.base_assets_dir / "vehicles" / self.vehicle_type
         if v_dir.exists() and v_dir.is_dir():
             return v_dir
-        # Fallback to assets/pet
-        return self.base_assets_dir / "pet"
+        # Fallback to default bulldozer sprites
+        return self.base_assets_dir / "vehicles" / "bulldozer"
 
     def load_assets(self) -> None:
         """Load all sprite frame images from the assets directory."""
