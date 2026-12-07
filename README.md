@@ -12,7 +12,7 @@ Anyone can clone or download this repository and run it immediately:
    - Double-click **`run.bat`**.
    - If Python or dependencies are missing, it sets up an isolated environment (`.venv`), installs requirements, and launches the pet in the background.
 2. **One-Click Shutdown / Stop**:
-   - Double-click **`shutdown.bat`** (or **`stop.bat`**) to cleanly stop all running pet instances.
+   - Double-click **`shutdown.bat`** to cleanly stop all running pet instances.
    - Or run `run.bat stop`.
 3. **One-Click Installer**:
    - Double-click **`install.bat`** to create a Desktop shortcut (`Desktop Pet.lnk`) and optionally register auto-start on Windows startup.
@@ -51,7 +51,7 @@ Anyone can clone or download this repository and run it immediately:
   - Moving windows shed snow chunks and rolling snowballs that cascade smoothly from upper tabs down onto lower tabs or the floor.
 
 - **Clean Shutdown Options**:
-  - **`shutdown.bat`** / **`stop.bat`** scripts in the project root.
+  - **`shutdown.bat`** script in the project root.
   - **Right-click pet menu** -> **🛑 Shutdown Desktop Pet**.
   - **System tray icon** -> **🛑 Shutdown Desktop Pet**.
   - **Settings dialog** -> **🛑 Shutdown Desktop Pet** button.
