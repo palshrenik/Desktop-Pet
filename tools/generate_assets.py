@@ -1,12 +1,13 @@
 """Asset generation script for Desktop Pet.
 Generates cute, high-resolution chibi vehicle sprite frames with transparent backgrounds.
-Supports 6 distinct vehicles:
+Supports 7 distinct vehicles:
 1. Bulldozer (Mini Construction Snowplow)
 2. Train (Steam Locomotive with cowcatcher & puffing steam)
 3. Bus (Classic City / School Transit Bus)
 4. Fire Truck (Emergency Fire Engine with ladder & beacons)
 5. Police Car (Patrol Cruiser with bullbar & red/blue strobe bar)
 6. Sports Car (Sleek Ferrari-Red Racer with racing stripe & spoiler)
+7. Bicycle (Nimble Sky-Blue City Cycle with spinning spokes & bell)
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from PIL import Image, ImageDraw
 BASE_WIDTH = 140
 BASE_HEIGHT = 100
 
-VEHICLE_TYPES = ("bulldozer", "train", "bus", "fire_truck", "police_car", "sports_car")
+VEHICLE_TYPES = ("bulldozer", "train", "bus", "fire_truck", "police_car", "sports_car", "cycle")
 
 
 def create_canvas() -> Image.Image:
@@ -654,10 +655,7 @@ def draw_cute_sports_car(
     state: str = "idle",
     facing_right: bool = True
 ) -> Image.Image:
-    """Renders a single frame of the cute red sports speedster."""
-    img = create_canvas()
-    draw = ImageDraw.Draw(img)
-
+    """Renders a sleek, 4x-supersampled red supercar coupe."""
     bounce_y = 0
     wheel_phase = 0.0
     emotes = []
@@ -674,80 +672,350 @@ def draw_cute_sports_car(
         bounce_y = 0
         z_offset = frame_idx * 4
         emotes.append(("Z", 62, 16 - z_offset, 140 + frame_idx * 25))
+        if frame_idx >= 2:
+            emotes.append(("z", 74, 9 - z_offset, 120 + frame_idx * 20))
     elif state == "drag":
         bounce_y = -3
         emotes.append(("sweat", 62, 18, 220))
     elif state == "interact":
         bounce_y = -5 if (frame_idx in (1, 2)) else 0
-        emotes.append(("heart", 65, 6, 240))
+        emotes.append(("heart", 67, 8, 240))
 
-    sc_x0 = 14
-    sc_y0 = 40 + bounce_y
-    sc_x1 = 124
-    sc_y1 = 74 + bounce_y
+    # Draw at 4x resolution and downsample with LANCZOS for crisp anti-aliased curves
+    S = 4
+    hi = Image.new("RGBA", (BASE_WIDTH * S, BASE_HEIGHT * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(hi)
 
-    red_car = (239, 68, 68)
-    red_dark = (185, 28, 28)
+    def pt(x: float, y: float) -> tuple[float, float]:
+        return (x * S, (y + bounce_y) * S)
 
-    draw.polygon([
-        (sc_x0, sc_y1 - 4),
-        (sc_x0 + 4, sc_y0 + 4),
-        (38, sc_y0 + 2),
-        (58, 24 + bounce_y),
-        (92, 24 + bounce_y),
-        (108, sc_y0 + 6),
-        (sc_x1, sc_y1 - 6),
-        (sc_x1 - 2, sc_y1),
-        (sc_x0, sc_y1)
-    ], fill=red_car, outline=red_dark)
+    def rect(x0: float, y0: float, x1: float, y1: float) -> list[float]:
+        return [x0 * S, (y0 + bounce_y) * S, x1 * S, (y1 + bounce_y) * S]
 
-    draw.rectangle([sc_x0 + 12, sc_y1 - 14, sc_x1 - 10, sc_y1 - 10], fill=(255, 255, 255))
-    draw.line([sc_x0 + 12, sc_y1 - 16, sc_x1 - 10, sc_y1 - 16], fill=(254, 202, 202), width=1)
+    red_main = (225, 29, 45)
+    red_shade = (175, 18, 32)
+    red_outline = (115, 12, 22)
+    red_highlight = (254, 175, 175)
+    carbon_dark = (22, 27, 36)
+    carbon_edge = (58, 68, 84)
 
-    draw.polygon([
-        (48, sc_y0 + 3),
-        (60, 27 + bounce_y),
-        (88, 27 + bounce_y),
-        (98, sc_y0 + 3)
-    ], fill=(2, 132, 199), outline=(14, 116, 144))
-    draw.line([54, sc_y0 + 2, 84, 28 + bounce_y], fill=(255, 255, 255, 180), width=2)
+    # 1. Rear GT Swan-Neck Spoiler Wing
+    d.polygon([pt(18, 50), pt(22, 50), pt(20, 41), pt(16, 41)], fill=carbon_dark)
+    d.polygon([
+        pt(8, 37.5), pt(29, 39.5), pt(27, 42.5), pt(7, 40.5)
+    ], fill=carbon_dark, outline=carbon_edge, width=S)
+    d.line([pt(9, 38.5), pt(27, 40.2)], fill=(100, 116, 139), width=2)
+    # Wing red endplate
+    d.polygon([pt(7, 37), pt(11, 37.5), pt(10, 42.5), pt(6.5, 41.5)], fill=red_shade, outline=red_outline, width=2)
 
-    draw.polygon([
-        (sc_x0 - 3, sc_y0 - 2),
-        (sc_x0 + 10, sc_y0 - 2),
-        (sc_x0 + 7, sc_y0 + 6),
-        (sc_x0 + 1, sc_y0 + 6)
-    ], fill=(185, 28, 28), outline=(127, 29, 29))
+    # 2. Main Low-Slung Aerodynamic Supercar Body
+    body_poly = [
+        pt(12, 68),     # Rear diffuser corner
+        pt(13.5, 51),   # Rear fascia top
+        pt(39, 48.5),   # Rear engine deck
+        pt(55, 36.5),   # Fastback C-pillar
+        pt(79, 36.5),   # Coupe roof
+        pt(100, 49.0),  # Raked A-pillar / cowl
+        pt(119, 53.5),  # Sculpted front hood
+        pt(129, 60.5),  # Aero nose tip
+        pt(130.5, 68),  # Front bumper lower
+        pt(127, 74),    # Front splitter join
+        pt(17, 74),     # Side sill bottom
+    ]
+    d.polygon(body_poly, fill=red_main, outline=red_outline, width=2 * S)
 
-    draw.polygon([
-        (sc_x1 - 4, sc_y1 - 8),
-        (sc_x1 + 6, sc_y1 - 2),
-        (sc_x1 + 4, sc_y1 + 1),
-        (sc_x1 - 6, sc_y1 + 1)
-    ], fill=(30, 41, 59), outline=(15, 23, 42))
+    # Lower rocker shadow band
+    d.polygon([
+        pt(16, 68), pt(129, 68), pt(127, 73.5), pt(17, 73.5)
+    ], fill=red_shade)
 
-    hl_color = (255, 255, 200) if state != "sleep" else (100, 116, 139)
-    draw.polygon([(sc_x1 - 10, sc_y0 + 14), (sc_x1 - 2, sc_y0 + 12), (sc_x1 - 4, sc_y0 + 18)], fill=hl_color)
+    # Crisp metallic shoulder highlight line
+    d.line([
+        pt(16, 52), pt(40, 50), pt(96, 51), pt(122, 56.5)
+    ], fill=red_highlight, width=2)
+    d.line([pt(56, 37.8), pt(78, 37.8)], fill=red_highlight, width=2)
 
-    ex_x = sc_x0 - 2
-    ex_y = sc_y1 - 8
-    draw.rectangle([ex_x, ex_y, ex_x + 4, ex_y + 4], fill=(203, 213, 225))
+    # Rear engine deck louvers
+    for lx in (23, 28, 33):
+        d.line([pt(lx, 49.5), pt(lx + 3, 51.5)], fill=carbon_dark, width=3)
+
+    # 3. Carbon-Fiber Aero Kit (Rear Diffuser, Side Skirt, Front Splitter)
+    # Rear diffuser
+    d.polygon([pt(10, 69.5), pt(23, 69.5), pt(23, 75), pt(11, 75)], fill=carbon_dark, outline=carbon_edge, width=2)
+    for fx in (14, 18):
+        d.line([pt(fx, 70), pt(fx, 75)], fill=carbon_edge, width=2)
+
+    # Side skirt & silver-white racing rocker pinstripe between wheel wells
+    d.rectangle(rect(47, 72.2, 91, 75.0), fill=carbon_dark, outline=carbon_edge, width=2)
+    d.line([pt(48, 70.2), pt(90, 70.2)], fill=(241, 245, 249), width=3)
+
+    # Front carbon splitter
+    d.polygon([
+        pt(115, 71.5), pt(133.5, 72.5), pt(132, 75), pt(114, 75)
+    ], fill=carbon_dark, outline=carbon_edge, width=2)
+    d.line([pt(117, 72.2), pt(132.5, 73.0)], fill=(148, 163, 184), width=2)
+
+    # Front grille intake
+    d.polygon([pt(125, 65.5), pt(130.5, 66.5), pt(129.5, 71.5), pt(123, 71.5)], fill=(15, 20, 28))
+
+    # 4. Sleek Tinted Coupe Greenhouse & Side Mirror
+    glass_poly = [
+        pt(46, 48.5),
+        pt(57.5, 38.8),
+        pt(78.5, 38.8),
+        pt(95.5, 48.8),
+    ]
+    d.polygon(glass_poly, fill=(14, 52, 82), outline=(15, 23, 42), width=3)
+    # Upper glass sky reflection band
+    d.polygon([
+        pt(50, 46.5), pt(58.5, 40.0), pt(77.5, 40.0), pt(88, 46.5), pt(84, 43.2), pt(59, 43.2)
+    ], fill=(125, 211, 252, 130))
+    # Dark B-pillar divider
+    d.polygon([pt(67, 38.8), pt(70, 38.8), pt(68.5, 48.8), pt(65.5, 48.8)], fill=(15, 23, 42))
+
+    # Aerodynamic side mirror
+    d.line([pt(88, 49), pt(86, 47)], fill=carbon_dark, width=3)
+    d.rounded_rectangle(rect(83, 44.5, 90, 47.8), radius=1.5 * S, fill=red_main, outline=red_outline, width=2)
+
+    # 5. Side Air Intake Scoop & Door Seam
+    d.polygon([
+        pt(45, 57), pt(59, 54.5), pt(57.5, 68), pt(46.5, 68)
+    ], fill=carbon_dark, outline=red_outline, width=2)
+    d.line([pt(47, 61.5), pt(58, 61.5)], fill=red_main, width=3)
+    # Subtle door panel line
+    d.line([pt(79, 50), pt(83, 60), pt(80, 69)], fill=red_outline, width=2)
+
+    # 6. LED Headlight, Tail Light & Twin Exhausts
+    # Sleek swept-back LED headlight
+    d.polygon([
+        pt(115, 56.5), pt(126.5, 59.5), pt(123.5, 62.5), pt(113.5, 59.5)
+    ], fill=(15, 23, 42), outline=(51, 65, 85), width=2)
+    drl_color = (240, 249, 255) if state != "sleep" else (100, 116, 139)
+    d.line([pt(115, 58.2), pt(125.2, 60.6)], fill=drl_color, width=3)
+    if state != "sleep":
+        d.polygon([pt(126, 60.5), pt(139, 55), pt(139, 66)], fill=(254, 249, 195, 70))
+
+    # Rear LED tail light bar
+    tail_color = (255, 85, 85) if state != "sleep" else (127, 29, 29)
+    d.polygon([pt(12.8, 53), pt(18.5, 54), pt(17.5, 56.8), pt(12.5, 55.8)], fill=tail_color)
+
+    # Twin brushed-chrome exhaust tips
+    d.rounded_rectangle(rect(8.5, 66.5, 13.5, 70.5), radius=1 * S, fill=(203, 213, 225), outline=(51, 65, 85), width=2)
     if state == "walk" and (frame_idx % 2 == 1):
-        draw.polygon([(ex_x - 1, ex_y + 2), (ex_x - 8, ex_y), (ex_x - 6, ex_y + 2), (ex_x - 8, ex_y + 4)], fill=(59, 130, 246))
-        draw.polygon([(ex_x - 1, ex_y + 2), (ex_x - 5, ex_y + 1), (ex_x - 5, ex_y + 3)], fill=(249, 115, 22))
+        d.polygon([pt(8.5, 68.5), pt(1.5, 66.2), pt(3.5, 68.5), pt(1.5, 70.8)], fill=(56, 189, 248, 220))
+        d.polygon([pt(8.5, 68.5), pt(4.5, 67.3), pt(4.5, 69.7)], fill=(251, 146, 60, 240))
 
-    wheel_y = 75 + bounce_y
-    wheel_r = 11
-    for wx in (34, 102):
-        draw.chord([wx - wheel_r - 2, wheel_y - wheel_r - 4, wx + wheel_r + 2, wheel_y + wheel_r], 180, 360, fill=(15, 23, 42))
-        draw.ellipse([wx - wheel_r, wheel_y - wheel_r, wx + wheel_r, wheel_y + wheel_r], fill=(30, 41, 59), outline=(15, 23, 42), width=2)
-        draw.arc([wx - wheel_r + 3, wheel_y - wheel_r + 3, wx + wheel_r - 3, wheel_y + wheel_r - 3], 200, 300, fill=(234, 179, 8), width=3)
-        draw.ellipse([wx - 3, wheel_y - 3, wx + 3, wheel_y + 3], fill=(226, 232, 240))
+    # 7. Forged Alloy Wheels, Drilled Brake Rotors & Calipers (tucked inside rim!)
+    wheel_y = 75.0
+    wheel_r = 12.5
+    rim_r = 9.0
+    rotor_r = 6.8
+
+    for wx in (34.0, 103.5):
+        # Dark wheel-arch recess
+        d.chord(
+            rect(wx - wheel_r - 2.2, wheel_y - wheel_r - 2.5, wx + wheel_r + 2.2, wheel_y + wheel_r),
+            180, 360, fill=(15, 20, 28)
+        )
+        # Low-profile tire
+        d.ellipse(
+            rect(wx - wheel_r, wheel_y - wheel_r, wx + wheel_r, wheel_y + wheel_r),
+            fill=(20, 24, 32), outline=(10, 14, 20), width=3
+        )
+        # Inner dark wheel barrel
+        d.ellipse(
+            rect(wx - rim_r, wheel_y - rim_r, wx + rim_r, wheel_y + rim_r),
+            fill=(30, 36, 48), outline=(148, 163, 184), width=3
+        )
+        # Metallic brake rotor
+        d.ellipse(
+            rect(wx - rotor_r, wheel_y - rotor_r, wx + rotor_r, wheel_y + rotor_r),
+            fill=(148, 163, 184), outline=(71, 85, 105), width=2
+        )
+        # Gold Brembo-style brake caliper tucked cleanly inside the rim
+        d.pieslice(
+            rect(wx - rotor_r - 0.8, wheel_y - rotor_r - 0.8, wx + rotor_r + 0.8, wheel_y + rotor_r + 0.8),
+            200, 265, fill=(245, 158, 11), outline=(180, 83, 9), width=2
+        )
+        # 5 twin forged alloy spokes
         for spk in range(5):
-            ang = wheel_phase + spk * (math.pi * 2 / 5)
+            base_ang = wheel_phase + spk * (math.pi * 2 / 5)
+            for delta in (-0.11, 0.11):
+                ang = base_ang + delta
+                p_in = pt(wx + math.cos(ang) * 2.5, wheel_y + math.sin(ang) * 2.5)
+                p_out = pt(wx + math.cos(ang) * (rim_r - 0.6), wheel_y + math.sin(ang) * (rim_r - 0.6))
+                d.line([p_in, p_out], fill=(241, 245, 249), width=3)
+        # Center hub + red center-lock nut
+        d.ellipse(rect(wx - 3.2, wheel_y - 3.2, wx + 3.2, wheel_y + 3.2), fill=(226, 232, 240), outline=(51, 65, 85), width=2)
+        d.ellipse(rect(wx - 1.4, wheel_y - 1.4, wx + 1.4, wheel_y + 1.4), fill=red_main)
+
+    # Downsample cleanly to 140x100
+    img = hi.resize((BASE_WIDTH, BASE_HEIGHT), Image.Resampling.LANCZOS)
+    draw = ImageDraw.Draw(img)
+    draw_common_emotes(draw, emotes)
+    if not facing_right:
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+    return img
+
+
+# =========================================================================
+# 7. CYCLE (Bicycle)
+# =========================================================================
+def draw_cute_cycle(
+    frame_idx: int = 0,
+    state: str = "idle",
+    facing_right: bool = True
+) -> Image.Image:
+    """Renders a single frame of the cute sky-blue city bicycle."""
+    img = create_canvas()
+    draw = ImageDraw.Draw(img)
+
+    bounce_y = 0
+    wheel_phase = 0.0
+    bell_ring = False
+    emotes = []
+
+    if state == "idle":
+        bounce_y = 1 if (frame_idx in (1, 3)) else 0
+    elif state == "walk":
+        bounce_y = 2 if (frame_idx % 2 == 1) else 0
+        wheel_phase = (frame_idx / 6.0) * math.pi * 2
+    elif state == "turn":
+        bounce_y = 1
+        wheel_phase = frame_idx * 1.5
+    elif state == "sleep":
+        bounce_y = 0
+        z_offset = frame_idx * 4
+        emotes.append(("Z", 62, 14 - z_offset, 140 + frame_idx * 25))
+        if frame_idx >= 2:
+            emotes.append(("z", 74, 8 - z_offset, 120 + frame_idx * 20))
+    elif state == "drag":
+        bounce_y = -3
+        emotes.append(("sweat", 62, 16, 220))
+    elif state == "interact":
+        bounce_y = -5 if (frame_idx in (1, 2)) else 0
+        bell_ring = (frame_idx in (1, 2))
+        emotes.append(("heart", 66, 6, 240))
+
+    rear_wx = 36
+    front_wx = 104
+    wheel_y = 71 + bounce_y
+    wheel_r = 17
+
+    crank_x = 64
+    crank_y = 71 + bounce_y
+    seat_cx = 53
+    seat_cy = 44 + bounce_y
+    head_tx = 90
+    head_ty = 40 + bounce_y
+    head_bx = 93
+    head_by = 48 + bounce_y
+
+    # 1. Wheels (tires, rims, spinning spokes, reflectors, fenders)
+    for wx in (rear_wx, front_wx):
+        # Tire
+        draw.ellipse(
+            [wx - wheel_r, wheel_y - wheel_r, wx + wheel_r, wheel_y + wheel_r],
+            outline=(30, 41, 59), width=4
+        )
+        # Silver inner rim
+        draw.ellipse(
+            [wx - wheel_r + 3, wheel_y - wheel_r + 3, wx + wheel_r - 3, wheel_y + wheel_r - 3],
+            outline=(226, 232, 240), width=2
+        )
+        # 6 rotating spokes
+        for spk in range(6):
+            ang = wheel_phase + spk * (math.pi / 3)
             px = wx + int(math.cos(ang) * (wheel_r - 4))
             py = wheel_y + int(math.sin(ang) * (wheel_r - 4))
-            draw.line([wx, wheel_y, px, py], fill=(226, 232, 240), width=2)
+            draw.line([wx, wheel_y, px, py], fill=(203, 213, 225), width=2)
+        # Orange wheel reflector
+        ref_ang = wheel_phase + 0.5
+        rx = wx + int(math.cos(ref_ang) * (wheel_r - 7))
+        ry = wheel_y + int(math.sin(ref_ang) * (wheel_r - 7))
+        draw.ellipse([rx - 2, ry - 2, rx + 2, ry + 2], fill=(249, 115, 22))
+        # Hub
+        draw.ellipse([wx - 4, wheel_y - 4, wx + 4, wheel_y + 4], fill=(148, 163, 184), outline=(30, 41, 59), width=1)
+
+    # Rear & front mudguard arcs
+    draw.arc([rear_wx - wheel_r - 2, wheel_y - wheel_r - 2, rear_wx + wheel_r + 2, wheel_y + wheel_r + 2], 195, 315, fill=(14, 116, 144), width=3)
+    draw.arc([front_wx - wheel_r - 2, wheel_y - wheel_r - 2, front_wx + wheel_r + 2, wheel_y + wheel_r + 2], 210, 300, fill=(14, 116, 144), width=3)
+
+    # 2. Chain (upper & lower chain lines)
+    draw.line([rear_wx, wheel_y - 3, crank_x, crank_y - 5], fill=(71, 85, 105), width=2)
+    draw.line([rear_wx, wheel_y + 3, crank_x, crank_y + 5], fill=(71, 85, 105), width=2)
+
+    # 3. Kickstand when sleeping
+    if state == "sleep":
+        draw.line([crank_x - 4, crank_y + 2, crank_x - 13, 88], fill=(71, 85, 105), width=3)
+
+    # 4. Frame tubes (outline shadow pass + vibrant sky-blue fill pass)
+    frame_segments = [
+        (rear_wx, wheel_y, crank_x, crank_y),    # Chainstay
+        (rear_wx, wheel_y, seat_cx, seat_cy),    # Seatstay
+        (crank_x, crank_y, seat_cx, seat_cy),    # Seat tube
+        (seat_cx, seat_cy, head_tx, head_ty),    # Top tube
+        (crank_x, crank_y, head_bx, head_by),    # Down tube
+        (head_tx, head_ty, head_bx, head_by),    # Head tube
+        (head_bx, head_by, front_wx, wheel_y),   # Front fork
+    ]
+    for x0, y0, x1, y1 in frame_segments:
+        draw.line([x0, y0, x1, y1], fill=(3, 105, 161), width=6)
+    for x0, y0, x1, y1 in frame_segments:
+        draw.line([x0, y0, x1, y1], fill=(56, 189, 248), width=3)
+
+    # Cute rear rack & tail light
+    draw.line([seat_cx - 4, seat_cy + 4, rear_wx - 8, seat_cy + 4], fill=(148, 163, 184), width=3)
+    draw.line([rear_wx - 5, seat_cy + 4, rear_wx, wheel_y], fill=(148, 163, 184), width=2)
+    draw.ellipse([rear_wx - 11, seat_cy + 2, rear_wx - 6, seat_cy + 7], fill=(239, 68, 68), outline=(153, 27, 27))
+
+    # 5. Seatpost & Leather Saddle
+    draw.line([seat_cx, seat_cy, seat_cx - 3, seat_cy - 10], fill=(203, 213, 225), width=3)
+    draw.polygon([
+        (seat_cx - 12, seat_cy - 13),
+        (seat_cx + 7, seat_cy - 11),
+        (seat_cx + 4, seat_cy - 7),
+        (seat_cx - 10, seat_cy - 8),
+    ], fill=(120, 53, 15), outline=(69, 26, 3))
+
+    # 6. Handlebar Stem, Grips & Brass Bell
+    stem_top_x = head_tx - 1
+    stem_top_y = head_ty - 12
+    draw.line([head_tx, head_ty, stem_top_x, stem_top_y], fill=(203, 213, 225), width=3)
+    draw.line([stem_top_x - 8, stem_top_y, stem_top_x + 7, stem_top_y], fill=(203, 213, 225), width=3)
+    draw.rounded_rectangle([stem_top_x - 12, stem_top_y - 2, stem_top_x - 4, stem_top_y + 3], radius=2, fill=(30, 41, 59))
+
+    # Brass Bell
+    bell_x, bell_y = stem_top_x + 2, stem_top_y - 4
+    draw.chord([bell_x - 4, bell_y - 4, bell_x + 4, bell_y + 4], 180, 360, fill=(250, 204, 21), outline=(161, 98, 7))
+    draw.rectangle([bell_x - 4, bell_y, bell_x + 4, bell_y + 2], fill=(202, 138, 4))
+    if bell_ring:
+        draw.arc([bell_x - 9, bell_y - 9, bell_x + 9, bell_y + 7], 200, 340, fill=(250, 204, 21), width=2)
+        draw.arc([bell_x - 13, bell_y - 13, bell_x + 13, bell_y + 11], 210, 330, fill=(253, 224, 71), width=1)
+
+    # 7. Compact Front Wicker Basket & Headlight
+    bk_x0, bk_y0, bk_x1, bk_y1 = stem_top_x + 5, stem_top_y + 3, stem_top_x + 21, stem_top_y + 16
+    draw.polygon([
+        (bk_x0, bk_y0), (bk_x1, bk_y0), (bk_x1 - 2, bk_y1), (bk_x0 + 1, bk_y1)
+    ], fill=(217, 155, 82), outline=(146, 64, 14))
+    draw.line([bk_x0 + 1, bk_y0 + 4, bk_x1 - 1, bk_y0 + 4], fill=(180, 105, 40), width=1)
+    draw.line([bk_x0 + 1, bk_y0 + 9, bk_x1 - 2, bk_y0 + 9], fill=(180, 105, 40), width=1)
+
+    # Headlight below basket
+    hl_x, hl_y = head_bx + 4, head_by - 1
+    hl_color = (255, 255, 200) if state != "sleep" else (100, 116, 139)
+    draw.rounded_rectangle([hl_x - 3, hl_y - 3, hl_x + 4, hl_y + 3], radius=2, fill=(226, 232, 240), outline=(71, 85, 105))
+    draw.ellipse([hl_x + 2, hl_y - 3, hl_x + 7, hl_y + 3], fill=hl_color, outline=(245, 158, 11))
+    if state != "sleep":
+        draw.polygon([(hl_x + 7, hl_y), (hl_x + 22, hl_y - 7), (hl_x + 22, hl_y + 7)], fill=(254, 240, 138, 65))
+
+    # 8. Crankset & Rotating Pedals
+    draw.ellipse([crank_x - 7, crank_y - 7, crank_x + 7, crank_y + 7], fill=(203, 213, 225), outline=(51, 65, 85), width=2)
+    draw.ellipse([crank_x - 3, crank_y - 3, crank_x + 3, crank_y + 3], fill=(56, 189, 248))
+    ped_x = crank_x + int(math.cos(wheel_phase) * 9)
+    ped_y = crank_y + int(math.sin(wheel_phase) * 9)
+    draw.line([crank_x, crank_y, ped_x, ped_y], fill=(226, 232, 240), width=3)
+    draw.rounded_rectangle([ped_x - 4, ped_y - 2, ped_x + 4, ped_y + 2], radius=1, fill=(30, 41, 59))
 
     draw_common_emotes(draw, emotes)
     if not facing_right:
@@ -772,12 +1040,14 @@ def draw_vehicle(
         return draw_cute_police_car(frame_idx, state, facing_right)
     elif vehicle_type == "sports_car":
         return draw_cute_sports_car(frame_idx, state, facing_right)
+    elif vehicle_type == "cycle":
+        return draw_cute_cycle(frame_idx, state, facing_right)
     else:
         return draw_cute_bulldozer(frame_idx, state, facing_right)
 
 
 def generate_all_assets() -> None:
-    """Generate all frames for all 6 vehicle types into the assets directory."""
+    """Generate all frames for all 7 vehicle types into the assets directory."""
     base_dir = Path(__file__).resolve().parent.parent / "assets"
 
     configs = [

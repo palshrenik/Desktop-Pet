@@ -1,6 +1,6 @@
 # 🚜 Desktop Pet — Multi-Vehicle Desktop Companion
 
-A lightweight, animated Windows desktop companion featuring **6 customizable vehicle models** (Bulldozer, Train, Bus, Fire Truck, Police Car, Sports Car) with realistic winter snowfall, window ledge snow collection, multi-tab cascading physics, and dynamic snow wave plowing.
+A lightweight, animated Windows desktop companion featuring **7 customizable vehicle models** (Bulldozer, Train, Bus, Fire Truck, Police Car, Sports Car, Bicycle) with realistic winter snowfall, window ledge snow collection, multi-tab cascading physics, and dynamic snow wave plowing.
 
 ---
 
@@ -24,15 +24,16 @@ Anyone can clone or download this repository and run it immediately:
 
 ## ✨ Features
 
-- **6 Distinct Vehicle Models**:
+- **7 Distinct Vehicle Models**:
   - 🚜 **Mini Bulldozer**: Golden-yellow chassis, 4 rotating silver wheels on caterpillar track, panoramic sky-blue window, beacon light, and steel front snowplow.
   - 🚂 **Steam Train**: Dark locomotive with red cowcatcher snowplow, brass boiler rings, front lantern, 3 drive wheels with animated connecting rods, and billowing steam puffs.
   - 🚌 **City / School Bus**: Amber-yellow transit bus with passenger windows, roof clearance lights, dual wheel axles, and front snow blade bumper.
   - 🚒 **Fire Truck**: Cherry-red emergency engine with roof rescue ladder, chrome side equipment lockers, and alternating flashing red/amber beacon lights.
   - 🚓 **Police Car**: Midnight black & white patrol cruiser with gold star door badge, heavy-duty push bullbar, and alternating red & blue rooftop strobe bar.
   - 🏎️ **Sports Car**: Vibrant red racing coupe with white racing side stripes, aerodynamic spoiler, twin exhaust boost flames, and 5-spoke alloy wheels with gold calipers.
+  - 🚲 **Bicycle**: Sky-blue city cycle with spinning spoked wheels, wicker front basket, brass bell, kickstand when sleeping, and glowing headlight.
   - **Instant Vehicle Switching**: Switch anytime via the right-click menu (**Change Vehicle >**), system tray menu, or the Settings dialog!
-  - **Custom Vehicle Audio**: Vehicle-specific sound effects when petted (train whistle, bus horn, emergency siren, police chirp, engine rev, or double honk).
+  - **Custom Vehicle Audio**: Vehicle-specific sound effects when petted (train whistle, bus horn, emergency siren, police chirp, engine rev, bicycle bell, or double honk).
 
 - **Curling Snow Wave & Plowing Mechanics**:
   - Every vehicle can plow snow across your desktop and open windows!

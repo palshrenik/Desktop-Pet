@@ -1,6 +1,6 @@
 """Pet Renderer for Desktop Pet.
 Loads sprite frames, handles scaling, directional flipping, caching,
-and supports multiple vehicles (Bulldozer, Train, Bus, Fire Truck, Police Car, Sports Car).
+and supports multiple vehicles (Bulldozer, Train, Bus, Fire Truck, Police Car, Sports Car, Bicycle).
 """
 
 from __future__ import annotations
@@ -62,6 +62,12 @@ VEHICLES: Dict[str, Dict[str, str]] = {
         "icon": "🏎️",
         "sound": "rev",
         "desc": "Red speedster with racing stripe & aero spoiler",
+    },
+    "cycle": {
+        "name": "Bicycle",
+        "icon": "🚲",
+        "sound": "bell",
+        "desc": "Nimble sky-blue bicycle with spinning spokes & ringing bell",
     },
 }
 

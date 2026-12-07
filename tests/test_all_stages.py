@@ -103,8 +103,9 @@ class TestDesktopPetStages(unittest.TestCase):
         pm_fallback = renderer._render_procedural_fallback("idle", 0, True, 1.0)
         self.assertFalse(pm_fallback.isNull())
 
-        # Check vehicle models (train, bus, fire_truck, police_car, sports_car)
+        # Check vehicle models (train, bus, fire_truck, police_car, sports_car, cycle)
         from src.pet_renderer import VEHICLES
+        self.assertIn("cycle", VEHICLES)
         for v_id in VEHICLES:
             renderer.set_vehicle(v_id)
             self.assertEqual(renderer.vehicle_type, v_id)

@@ -424,6 +424,10 @@ class WindowsIntegration:
                 winsound.Beep(320, 40)
                 winsound.Beep(480, 50)
                 winsound.Beep(640, 70)
+            elif effect_type == "bell":
+                # Crisp double bicycle bell ring (Bicycle)
+                winsound.Beep(1318, 60)
+                winsound.Beep(1568, 90)
             elif effect_type == "sleep":
                 # Gentle low pitch
                 winsound.Beep(330, 100)
@@ -446,6 +450,7 @@ class WindowsIntegration:
             "fire_truck": "siren",
             "police_car": "police_siren",
             "sports_car": "rev",
+            "cycle": "bell",
             "bulldozer": "honk",
         }
         cls.play_sound_effect(sound_map.get(vehicle_type, "honk"))
